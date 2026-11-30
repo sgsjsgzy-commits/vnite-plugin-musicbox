@@ -1,0 +1,477 @@
+/* Vnite Music Box Plugin Styles (Theme-aware via Vnite CSS variables) */
+.vmb-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: calc(var(--radius, 0.625rem) - 2px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+  padding: 0;
+}
+
+.vmb-nav-btn:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.vmb-nav-btn.is-active {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.vmb-nav-btn.is-playing svg {
+  animation: vmb-pulse 2s ease-in-out infinite;
+}
+
+@keyframes vmb-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+
+/* Overlay Drawer / Modal */
+.vmb-overlay {
+  position: fixed;
+  inset: 0;
+  left: 56px;
+  top: 32px;
+  z-index: 60;
+  display: none;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--background) 88%, transparent);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  color: var(--foreground);
+  font-family: var(--font-sans, sans-serif);
+}
+
+.vmb-overlay.is-open {
+  display: flex;
+}
+
+.vmb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--card) 75%, transparent);
+}
+
+.vmb-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.vmb-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.vmb-badge {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  color: var(--foreground);
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+.vmb-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vmb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: calc(var(--radius, 0.625rem) - 2px);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.vmb-btn:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.vmb-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.vmb-btn-primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+
+.vmb-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+  background: var(--primary);
+}
+
+.vmb-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 280px 1fr;
+}
+
+.vmb-games-pane {
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+}
+
+.vmb-pane-toolbar {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.vmb-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: calc(var(--radius, 0.625rem) - 3px);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12.5px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.vmb-input:focus {
+  border-color: var(--primary);
+}
+
+.vmb-games-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.vmb-game-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: calc(var(--radius, 0.625rem) - 2px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  margin-bottom: 2px;
+}
+
+.vmb-game-item:hover {
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.vmb-game-item.is-selected {
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.vmb-game-thumb {
+  width: 36px;
+  height: 46px;
+  border-radius: 5px;
+  object-fit: cover;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+
+.vmb-game-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.vmb-game-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vmb-game-sub {
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  margin-top: 2px;
+}
+
+.vmb-tracks-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.vmb-tracks-top {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vmb-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: calc(var(--radius, 0.625rem) - 1px);
+  background: var(--muted);
+}
+
+.vmb-tab {
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: calc(var(--radius, 0.625rem) - 3px);
+  cursor: pointer;
+}
+
+.vmb-tab.is-active {
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+.vmb-tracks-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 16px;
+}
+
+.vmb-track-row {
+  display: grid;
+  grid-template-columns: 34px 1fr 90px 140px 64px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: calc(var(--radius, 0.625rem) - 2px);
+  cursor: pointer;
+  font-size: 13px;
+  border: 1px solid transparent;
+}
+
+.vmb-track-row:hover {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.vmb-track-row.is-playing {
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.vmb-track-idx {
+  text-align: center;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.vmb-track-title {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vmb-track-fmt {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vmb-track-archive {
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vmb-track-dur {
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.vmb-empty {
+  padding: 48px 20px;
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: 13.5px;
+}
+
+/* Player Footer Bar (shared by Overlay & Mini Bar) */
+.vmb-player-bar {
+  display: grid;
+  grid-template-columns: 260px 1fr 220px;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(18px);
+}
+
+.vmb-mini-bar {
+  position: fixed;
+  left: 68px;
+  right: 16px;
+  bottom: 12px;
+  z-index: 55;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 0.625rem);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  display: none;
+}
+
+.vmb-mini-bar.is-visible {
+  display: grid;
+}
+
+.vmb-now-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.vmb-now-cover {
+  width: 42px;
+  height: 42px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--muted);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.vmb-now-text {
+  min-width: 0;
+}
+
+.vmb-now-title {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vmb-now-sub {
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vmb-controls-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.vmb-controls-btns {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vmb-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--foreground);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.vmb-icon-btn:hover {
+  background: var(--accent);
+}
+
+.vmb-icon-btn.is-main {
+  width: 34px;
+  height: 34px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.vmb-progress-row {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.vmb-range {
+  flex: 1;
+  accent-color: var(--primary);
+  cursor: pointer;
+  height: 4px;
+}
+
+.vmb-right-col {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.vmb-vol-range {
+  width: 82px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}

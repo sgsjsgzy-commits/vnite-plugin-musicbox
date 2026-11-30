@@ -1,0 +1,48 @@
+{
+  "id": "vnite-plugin-musicbox",
+  "name": "音乐盒 (Music Box)",
+  "description": "从 PotatoVN 音乐盒移植并增强的 Vnite 本地游戏 BGM/音频提取与播放器：支持 Artemis(.pfs)、Siglus(.ovk/.nwa)、RPGMaker(.rpgmvo/.ogg_/.m4a_)、Unity(.resource/.resS)、CatSystem2(.int)、KiriKiri(.xp3)、BGI、QLIE、YPF、Ren'Py(.rpa) 等 20+ 归档/音频格式，修复语音刷屏与句柄泄漏并支持全格式转码播放。",
+  "version": "1.0.0",
+  "author": "sgsjsgzy-commits",
+  "license": "MIT",
+  "homepage": "https://github.com/sgsjsgzy-commits/vnite-plugin-musicbox",
+  "repo": {
+    "owner": "sgsjsgzy-commits",
+    "name": "vnite-plugin-musicbox"
+  },
+  "vniteVersion": "^4.0.0",
+  "main": "index.cjs",
+  "category": "common",
+  "keywords": [
+    "vnite-plugin",
+    "common",
+    "music",
+    "bgm",
+    "ost",
+    "audio",
+    "galgame",
+    "visual-novel"
+  ],
+  "configuration": [
+    {
+      "id": "showMiniPlayer",
+      "title": "显示底部迷你播放条",
+      "description": "在主界面底部显示常驻音乐控制条（播放中或暂停时自动出现）。",
+      "type": "boolean",
+      "default": true,
+      "controlOptions": {
+        "controlType": "switch"
+      }
+    },
+    {
+      "id": "includeVoiceAndSe",
+      "title": "扫描时包含语音与音效 (Voice/SE)",
+      "description": "开启后重新扫描会将语音包 (koe/pcm/voice) 与音效一并收入列表（可能包含数千条语音，默认关闭仅保留 BGM）。",
+      "type": "boolean",
+      "default": false,
+      "controlOptions": {
+        "controlType": "switch"
+      }
+    }
+  ]
+}
