@@ -449,6 +449,66 @@ public static class UnityAudioCarver
         Buffer.BlockCopy(raw, dataOff, pcm, 0, pcm.Length);
         return NwaDecoder.WrapWav(pcm, sampleRate, channels, bps);
     }
+
+    public static double ProbeDuration(string filePath, ExtraEntry entry)
+    {
+        try
+        {
+            if (entry.Size < 44) return 0;
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            fs.Seek(entry.Offset, SeekOrigin.Begin);
+            int headerBytes = (int)Math.Min(4096, entry.Size);
+            byte[] buf = new byte[headerBytes];
+            fs.ReadExactly(buf);
+
+            if (entry.Container == "UNITY")
+            {
+                if (headerBytes < 36 || buf[0] != 'R' || buf[1] != 'I' || buf[2] != 'F' || buf[3] != 'F')
+                    return 0;
+
+                int pos = 12;
+                int byteRate = 0;
+                uint dataSize = 0;
+                while (pos + 8 <= buf.Length)
+                {
+                    uint chunkSz = BinaryPrimitives.ReadUInt32LittleEndian(buf.AsSpan(pos + 4, 4));
+                    if (buf[pos] == 'f' && buf[pos + 1] == 'm' && buf[pos + 2] == 't' && buf[pos + 3] == ' ' &&
+                        chunkSz >= 16 && pos + 8 + 12 <= buf.Length)
+                    {
+                        byteRate = BinaryPrimitives.ReadInt32LittleEndian(buf.AsSpan(pos + 8 + 8, 4));
+                    }
+                    else if (buf[pos] == 'd' && buf[pos + 1] == 'a' && buf[pos + 2] == 't' && buf[pos + 3] == 'a')
+                    {
+                        dataSize = chunkSz;
+                        break;
+                    }
+                    long next = pos + 8L + chunkSz + (chunkSz & 1);
+                    if (next <= pos || next > buf.Length) break;
+                    pos = (int)next;
+                }
+                return byteRate > 0 && dataSize > 0 ? dataSize / (double)byteRate : 0;
+            }
+
+            if (entry.Container == "UNITY_FSB" && headerBytes >= 68)
+            {
+                uint ver = BinaryPrimitives.ReadUInt32LittleEndian(buf.AsSpan(4, 4));
+                uint dataSz = BinaryPrimitives.ReadUInt32LittleEndian(buf.AsSpan(20, 4));
+                uint mode = BinaryPrimitives.ReadUInt32LittleEndian(buf.AsSpan(24, 4));
+                int hdrLen = ver == 1 ? 60 : 64;
+                if (hdrLen + 8 > buf.Length) return 0;
+                ulong info = BinaryPrimitives.ReadUInt64LittleEndian(buf.AsSpan(hdrLen, 8));
+                int channels = ((info >> 5) & 1) == 1 ? 2 : 1;
+                int freqIdx = (int)((info >> 1) & 0xF);
+                int[] freqs = { 8000, 11000, 11025, 16000, 22050, 24000, 32000, 44100, 48000 };
+                int sampleRate = freqIdx < freqs.Length ? freqs[freqIdx] : 44100;
+                int bytesPerSample = mode == 1 ? 1 : 2;
+                int byteRate = sampleRate * channels * bytesPerSample;
+                return byteRate > 0 ? dataSz / (double)byteRate : 0;
+            }
+        }
+        catch { }
+        return 0;
+    }
 }
 
 /// <summary>
@@ -555,5 +615,30 @@ public static class AudioTranscoder
             try { File.Delete(tmpIn); } catch { }
             try { File.Delete(tmpOut); } catch { }
         }
+    }
+
+    public static double TryProbeLooseFileDuration(string filePath)
+    {
+        try
+        {
+            string ext = Path.GetExtension(filePath).ToLowerInvariant();
+            if (ext is ".wav")
+            {
+                using var reader = new WaveFileReader(filePath);
+                return reader.TotalTime.TotalSeconds;
+            }
+            if (ext is ".aif" or ".aiff")
+            {
+                using var reader = new AiffFileReader(filePath);
+                return reader.TotalTime.TotalSeconds;
+            }
+            if (ext is ".wma" or ".aac" or ".m4a" or ".mp3")
+            {
+                using var reader = new MediaFoundationReader(filePath);
+                return reader.TotalTime.TotalSeconds;
+            }
+        }
+        catch { }
+        return 0;
     }
 }

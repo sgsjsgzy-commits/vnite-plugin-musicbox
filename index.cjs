@@ -76,11 +76,20 @@ function readGameScanCache(gameId) {
   }
 }
 
-async function scanSingleGame(gameName, gameDir, gameId, includeVoice) {
+function clampMinMinutes(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(60, Math.max(0.1, Math.round(n * 100) / 100));
+}
+
+async function scanSingleGame(gameName, gameDir, gameId, includeVoice, minMinutes) {
   mkdirSync(SCAN_CACHE_DIR, { recursive: true });
   const outFile = path.join(SCAN_CACHE_DIR, `${gameId}.json`);
   const args = ['scan', gameName || 'Game', gameDir, outFile];
   if (includeVoice) args.push('--include-voice');
+  if (typeof minMinutes === 'number' && Number.isFinite(minMinutes) && minMinutes > 0) {
+    args.push('--min-minutes', String(minMinutes));
+  }
   await runWorker(args);
   return readGameScanCache(gameId);
 }
@@ -252,6 +261,8 @@ async function activate(api) {
       prefs: {
         showMiniPlayer: prefs?.showMiniPlayer ?? true,
         includeVoiceAndSe: prefs?.includeVoiceAndSe ?? false,
+        enableMinDurationFilter: Boolean(prefs?.enableMinDurationFilter ?? false),
+        minDurationMinutes: clampMinMinutes(prefs?.minDurationMinutes ?? 1),
         volume: typeof prefs?.volume === 'number' ? prefs.volume : 0.75,
         playMode: prefs?.playMode || 'list',
         lastGameId: prefs?.lastGameId || '',
@@ -298,7 +309,14 @@ async function activate(api) {
     if (!rootDir || !existsSync(rootDir)) {
       throw new Error('该游戏本地目录不存在，无法扫描。');
     }
-    const result = await scanSingleGame(doc?.metadata?.name || gameId, rootDir, gameId, Boolean(prefs?.includeVoiceAndSe));
+    const minMinutes = prefs?.enableMinDurationFilter ? clampMinMinutes(prefs?.minDurationMinutes ?? 1) : 0;
+    const result = await scanSingleGame(
+      doc?.metadata?.name || gameId,
+      rootDir,
+      gameId,
+      Boolean(prefs?.includeVoiceAndSe),
+      minMinutes
+    );
     return result;
   });
 
@@ -313,6 +331,7 @@ async function activate(api) {
         api.PluginDB.getValue('#all', {})
       ]);
       const includeVoice = Boolean(prefs?.includeVoiceAndSe);
+      const minMinutes = prefs?.enableMinDurationFilter ? clampMinMinutes(prefs?.minDurationMinutes ?? 1) : 0;
       const targets = Object.entries(gamesDoc || {})
         .filter(([id, doc]) => doc && !id.startsWith('_') && !doc._deleted && doc.metadata?.name)
         .map(([id, doc]) => ({ id, name: doc.metadata.name, rootDir: getGameRootDir(localsDoc?.[id]) }))
@@ -325,7 +344,7 @@ async function activate(api) {
         while (cursor < targets.length) {
           const item = targets[cursor++];
           try {
-            await scanSingleGame(item.name, item.rootDir, item.id, includeVoice);
+            await scanSingleGame(item.name, item.rootDir, item.id, includeVoice, minMinutes);
           } catch (err) {
             console.warn(`[MusicBox] Scan failed for ${item.name}:`, err.message);
           }
@@ -371,6 +390,10 @@ async function activate(api) {
     for (const [k, v] of Object.entries(patch)) {
       if (['volume', 'playMode', 'lastGameId', 'lastTrackId'].includes(k)) {
         await api.PluginDB.setValue(k, v);
+      } else if (k === 'enableMinDurationFilter') {
+        await api.PluginDB.setValue(k, Boolean(v));
+      } else if (k === 'minDurationMinutes') {
+        await api.PluginDB.setValue(k, clampMinMinutes(v));
       }
     }
   });

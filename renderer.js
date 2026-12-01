@@ -23,6 +23,9 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }) {
     trackQuery: '',
     onlyWithMusic: true,
     showMiniPlayer: true,
+    includeVoiceAndSe: false,
+    enableMinDurationFilter: false,
+    minDurationMinutes: 1,
     volume: 0.75,
     playMode: 'list', // 'list' | 'single' | 'shuffle'
     scanningGameId: '',
@@ -113,13 +116,30 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }) {
   const gamesToolbar = el('div', 'vmb-pane-toolbar');
   const gameSearch = el('input', 'vmb-input');
   gameSearch.placeholder = '搜索游戏...';
-  const filterRow = el('label', '');
-  filterRow.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted-foreground);cursor:pointer;user-select:none;';
+  const filterRow = el('label', 'vmb-check-row');
   const onlyMusicCb = document.createElement('input');
   onlyMusicCb.type = 'checkbox';
   onlyMusicCb.checked = true;
   filterRow.append(onlyMusicCb, document.createTextNode('仅显示已扫出音轨的游戏'));
-  gamesToolbar.append(gameSearch, filterRow);
+
+  const minDurRow = el('div', 'vmb-min-dur-row');
+  const minDurLabel = el('label', 'vmb-check-row');
+  const minDurCb = document.createElement('input');
+  minDurCb.type = 'checkbox';
+  minDurLabel.append(minDurCb, document.createTextNode('最低时长过滤'));
+  const minDurCtrl = el('div', 'vmb-min-dur-ctrl');
+  const minDurInput = document.createElement('input');
+  minDurInput.type = 'number';
+  minDurInput.className = 'vmb-min-input';
+  minDurInput.min = '0.1';
+  minDurInput.max = '60';
+  minDurInput.step = '0.5';
+  minDurInput.value = String(state.minDurationMinutes);
+  minDurInput.disabled = !state.enableMinDurationFilter;
+  minDurCtrl.append(minDurInput, el('span', '', '分钟'));
+  minDurRow.append(minDurLabel, minDurCtrl);
+
+  gamesToolbar.append(gameSearch, filterRow, minDurRow);
   const gamesList = el('div', 'vmb-games-list');
   gamesPane.append(gamesToolbar, gamesList);
 
@@ -271,6 +291,9 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }) {
     state.open = next;
     overlay.classList.toggle('is-open', next);
     navBtn.classList.toggle('is-active', next);
+    if (next) {
+      ipc.invoke(channels.STATE).then(applySnapshot).catch(() => {});
+    }
     renderBars();
   }
 
@@ -278,11 +301,24 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }) {
     return state.games.find((g) => g.id === state.selectedGameId) || null;
   }
 
+  function effectiveKind(track) {
+    if (
+      state.enableMinDurationFilter &&
+      track.Kind === 0 &&
+      track.DurationSeconds > 0 &&
+      track.DurationSeconds < state.minDurationMinutes * 60
+    ) {
+      return 2;
+    }
+    return track.Kind;
+  }
+
   function filteredTracksFor(game) {
     if (!game) return [];
     const q = state.trackQuery.trim().toLowerCase();
     return game.tracks.filter((t) => {
-      if (state.kindFilter !== 'all' && String(t.Kind) !== state.kindFilter) return false;
+      const k = effectiveKind(t);
+      if (state.kindFilter !== 'all' && String(k) !== state.kindFilter) return false;
       if (q) {
         const hay = `${t.Title} ${t.FileName} ${t.Container} ${t.ArchiveName}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -292,8 +328,8 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }) {
   }
 
   function renderStats() {
-    const totalBgm = state.games.reduce((acc, g) => acc + g.tracks.filter((t) => t.Kind === 0).length, 0);
-    const gamesWithBgm = state.games.filter((g) => g.tracks.length > 0).length;
+    const totalBgm = state.games.reduce((acc, g) => acc + g.tracks.filter((t) => effectiveKind(t) === 0).length, 0);
+    const gamesWithBgm = state.games.filter((g) => g.tracks.some((t) => state.includeVoiceAndSe || effectiveKind(t) === 0)).length;
     if (state.scanProgress?.total > 0) {
       statsBadge.textContent = `扫描中 ${state.scanProgress.done}/${state.scanProgress.total}: ${state.scanProgress.current}`;
       scanAllBtn.disabled = true;
@@ -307,7 +343,8 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }) {
     gamesList.textContent = '';
     const q = state.gameQuery.trim().toLowerCase();
     const list = state.games.filter((g) => {
-      if (state.onlyWithMusic && g.tracks.length === 0 && g.id !== state.selectedGameId) return false;
+      const hasDisplayable = g.tracks.some((t) => state.includeVoiceAndSe || effectiveKind(t) === 0);
+      if (state.onlyWithMusic && !hasDisplayable && g.id !== state.selectedGameId) return false;
       if (q) {
         const hay = `${g.name} ${g.originalName}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -330,7 +367,7 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }) {
       img.onerror = () => { img.style.visibility = 'hidden'; };
       const meta = el('div', 'vmb-game-meta');
       meta.appendChild(el('div', 'vmb-game-name', g.name));
-      const bgmCount = g.tracks.filter((t) => t.Kind === 0).length;
+      const bgmCount = g.tracks.filter((t) => effectiveKind(t) === 0).length;
       const subText = g.tracks.length > 0 ? `${bgmCount} 首 BGM` : (g.hasLocalDir ? '未扫描 / 无曲目' : '无本地目录');
       meta.appendChild(el('div', 'vmb-game-sub', subText));
       btn.append(img, meta);
@@ -528,6 +565,27 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }) {
     state.onlyWithMusic = onlyMusicCb.checked;
     renderGames();
   });
+  minDurCb.addEventListener('change', () => {
+    state.enableMinDurationFilter = minDurCb.checked;
+    minDurInput.disabled = !state.enableMinDurationFilter;
+    ipc.invoke(channels.SAVE_PREFS, { enableMinDurationFilter: state.enableMinDurationFilter }).catch(() => {});
+    renderStats();
+    renderGames();
+    renderTracks();
+  });
+  const commitMinDuration = () => {
+    const parsed = Number(minDurInput.value);
+    const clamped = Number.isFinite(parsed) ? Math.min(60, Math.max(0.1, Math.round(parsed * 100) / 100)) : 1;
+    state.minDurationMinutes = clamped;
+    minDurInput.value = String(clamped);
+    ipc.invoke(channels.SAVE_PREFS, { minDurationMinutes: clamped }).catch(() => {});
+    if (state.enableMinDurationFilter) {
+      renderStats();
+      renderGames();
+      renderTracks();
+    }
+  };
+  minDurInput.addEventListener('change', commitMinDuration);
   trackSearch.addEventListener('input', () => {
     state.trackQuery = trackSearch.value;
     renderTracks();
@@ -579,6 +637,14 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }) {
     state.games = snap.games || [];
     if (snap.prefs) {
       state.showMiniPlayer = snap.prefs.showMiniPlayer ?? true;
+      state.includeVoiceAndSe = Boolean(snap.prefs.includeVoiceAndSe ?? false);
+      state.enableMinDurationFilter = Boolean(snap.prefs.enableMinDurationFilter ?? false);
+      state.minDurationMinutes = typeof snap.prefs.minDurationMinutes === 'number' && Number.isFinite(snap.prefs.minDurationMinutes)
+        ? Math.min(60, Math.max(0.1, snap.prefs.minDurationMinutes))
+        : 1;
+      minDurCb.checked = state.enableMinDurationFilter;
+      minDurInput.value = String(state.minDurationMinutes);
+      minDurInput.disabled = !state.enableMinDurationFilter;
       state.volume = typeof snap.prefs.volume === 'number' ? snap.prefs.volume : 0.75;
       audio.volume = state.volume;
       state.playMode = snap.prefs.playMode || 'list';

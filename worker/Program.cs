@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -36,7 +37,9 @@ public sealed record ScanResultDto(
     string ScannedAt,
     double ScanDurationSeconds,
     List<TrackDto> Tracks,
-    List<string> Warnings
+    List<string> Warnings,
+    bool IncludeVoiceAndSe = false,
+    double? MinMusicMinutes = null
 );
 
 internal static class Program
@@ -68,12 +71,22 @@ internal static class Program
         }
 
         bool includeVoiceSe = args.Any(a => a == "--include-voice");
+        double? minMusicMinutes = null;
+        for (int i = 1; i < args.Length; i++)
+        {
+            if (args[i] == "--min-minutes" && i + 1 < args.Length &&
+                double.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out double mins) &&
+                mins > 0)
+            {
+                minMusicMinutes = Math.Clamp(mins, 0.01, 1440.0);
+            }
+        }
 
         try
         {
             return args[0] switch
             {
-                "scan" when args.Length >= 4 => RunScan(args[1], args[2], args[3], includeVoiceSe),
+                "scan" when args.Length >= 4 => RunScan(args[1], args[2], args[3], includeVoiceSe, minMusicMinutes),
                 "extract" when args.Length >= 3 => RunExtract(args[1], args[2]),
                 _ => 2
             };
@@ -85,17 +98,18 @@ internal static class Program
         }
     }
 
-    private static int RunScan(string gameName, string gamePath, string outJsonPath, bool includeVoiceSe)
+    private static int RunScan(string gameName, string gamePath, string outJsonPath, bool includeVoiceSe, double? minMusicMinutes)
     {
         var sw = Stopwatch.StartNew();
         var tracks = new List<TrackDto>();
         var warnings = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        double minMusicSeconds = minMusicMinutes.HasValue ? minMusicMinutes.Value * 60.0 : 0.0;
 
         if (!Directory.Exists(gamePath))
         {
             warnings.Add($"目录不存在: {gamePath}");
-            WriteScanResult(outJsonPath, new ScanResultDto(gameName, gamePath, DateTime.UtcNow.ToString("O"), 0, tracks, warnings));
+            WriteScanResult(outJsonPath, new ScanResultDto(gameName, gamePath, DateTime.UtcNow.ToString("O"), 0, tracks, warnings, includeVoiceSe, minMusicMinutes));
             return 0;
         }
 
@@ -109,7 +123,7 @@ internal static class Program
             if (LooseAudioExts.Contains(ext))
             {
                 if (!includeVoiceSe && IsLikelyVoiceOrSeFolder(relDir, fileName)) continue;
-                ScanLooseFile(file, fileName, relDir, ext, tracks, seen, includeVoiceSe);
+                ScanLooseFile(file, fileName, relDir, ext, tracks, seen, includeVoiceSe, minMusicSeconds);
                 continue;
             }
 
@@ -131,12 +145,11 @@ internal static class Program
                             {
                                 var bytes = PfsReader.ExtractBytes(file, entry.Offset, entry.Size, key);
                                 using var ms = new MemoryStream(bytes, false);
-                                dur = AudioProbe.GetDuration(ms);
+                                dur = AudioProbe.GetDuration(ms, entry.EntryPath, file);
                             }
                             catch { }
                         }
-                        if (kind == 0 && dur > 0 && dur < 15.0 && !HasMusicHint(entry.EntryPath, fileName, relDir))
-                            kind = 2;
+                        kind = ApplyDurationRule(kind, dur, entry.EntryPath, fileName, relDir, minMusicSeconds);
                         if (!includeVoiceSe && kind != 0) continue;
                         AddTrack(tracks, seen, entry.EntryPath, relDir, entry.Container, fileName, kind, dur, file, entry.EntryPath, "", entry.Offset, entry.Size, entry.Size);
                     }
@@ -165,10 +178,11 @@ internal static class Program
                             {
                                 var bytes = ReadFileSlice(file, entry.Offset, entry.Size);
                                 using var ms = new MemoryStream(bytes, false);
-                                dur = AudioProbe.GetDuration(ms);
+                                dur = AudioProbe.GetDuration(ms, entry.EntryPath, file);
                             }
                             catch { }
                         }
+                        kind = ApplyDurationRule(kind, dur, entry.EntryPath, fileName, relDir, minMusicSeconds);
                         if (!includeVoiceSe && kind != 0) continue;
                         AddTrack(tracks, seen, entry.EntryPath, relDir, "OVK", fileName, kind, dur, file, entry.EntryPath, "", entry.Offset, entry.Size, entry.Size);
                     }
@@ -187,9 +201,12 @@ internal static class Program
                     var uEntries = UnityAudioCarver.ScanResource(file);
                     foreach (var entry in uEntries)
                     {
-                        int kind = entry.Size < 512 * 1024 ? 2 : 0;
+                        double dur = UnityAudioCarver.ProbeDuration(file, entry);
+                        int kind = dur > 0
+                            ? ((minMusicSeconds > 0 ? dur < minMusicSeconds : dur < 15.0) ? 2 : 0)
+                            : (entry.Size < 512 * 1024 ? 2 : 0);
                         if (!includeVoiceSe && kind != 0) continue;
-                        AddTrack(tracks, seen, entry.EntryPath, relDir, entry.Container, fileName, kind, 0, file, entry.EntryPath, "", entry.Offset, entry.Size, entry.Size);
+                        AddTrack(tracks, seen, entry.EntryPath, relDir, entry.Container, fileName, kind, dur, file, entry.EntryPath, "", entry.Offset, entry.Size, entry.Size);
                     }
                 }
                 catch (Exception ex)
@@ -224,13 +241,12 @@ internal static class Program
                                     using var ms = new MemoryStream();
                                     stream.CopyTo(ms);
                                     ms.Position = 0;
-                                    dur = AudioProbe.GetDuration(ms);
+                                    dur = AudioProbe.GetDuration(ms, ePath, file);
                                 }
                             }
                             catch { }
                         }
-                        if (kind == 0 && dur > 0 && dur < 15.0 && !HasMusicHint(ePath, fileName, relDir))
-                            kind = 2;
+                        kind = ApplyDurationRule(kind, dur, ePath, fileName, relDir, minMusicSeconds);
                         if (!includeVoiceSe && kind != 0) continue;
 
                         AddTrack(tracks, seen, ePath, relDir, reader.FormatName, fileName, kind, dur, file, entry.EntryPath, "", entry.Offset, entry.StoredLength, entry.UnpackedLength);
@@ -250,11 +266,11 @@ internal static class Program
             .ToList();
 
         sw.Stop();
-        WriteScanResult(outJsonPath, new ScanResultDto(gameName, gamePath, DateTime.UtcNow.ToString("O"), Math.Round(sw.Elapsed.TotalSeconds, 2), sorted, warnings));
+        WriteScanResult(outJsonPath, new ScanResultDto(gameName, gamePath, DateTime.UtcNow.ToString("O"), Math.Round(sw.Elapsed.TotalSeconds, 2), sorted, warnings, includeVoiceSe, minMusicMinutes));
         return 0;
     }
 
-    private static void ScanLooseFile(string file, string fileName, string relDir, string ext, List<TrackDto> tracks, HashSet<string> seen, bool includeVoiceSe)
+    private static void ScanLooseFile(string file, string fileName, string relDir, string ext, List<TrackDto> tracks, HashSet<string> seen, bool includeVoiceSe, double minMusicSeconds)
     {
         int kind = ClassifyTrack(fileName, "", relDir);
         if (!includeVoiceSe && kind != 0) return;
@@ -279,26 +295,39 @@ internal static class Program
                         if (s != null) dur = AudioProbe.GetDuration(s);
                     }
                 }
-                else if (!ext.Equals(".rpgmvo", StringComparison.OrdinalIgnoreCase) && !ext.EndsWith("_"))
+                else if (kind == 0)
                 {
-                    if (kind == 0)
-                    {
-                        using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                        dur = AudioProbe.GetDuration(fs);
-                    }
+                    using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    dur = AudioProbe.GetDuration(fs, fileName, file);
+                    if (dur <= 0 && (ext.Equals(".wma", StringComparison.OrdinalIgnoreCase) || ext.Equals(".aac", StringComparison.OrdinalIgnoreCase)))
+                        dur = AudioTranscoder.TryProbeLooseFileDuration(file);
                 }
             }
             catch { }
         }
 
-        if (kind == 0 && dur > 0 && dur < 15.0 && !HasMusicHint(fileName, "", relDir))
-            kind = 2;
+        kind = ApplyDurationRule(kind, dur, fileName, "", relDir, minMusicSeconds);
         if (!includeVoiceSe && kind != 0) return;
 
         string container = ext.TrimStart('.').ToUpperInvariant();
         if (ext.Equals(".rpgmvo", StringComparison.OrdinalIgnoreCase) || ext.EndsWith("_"))
             container = "RPGMV";
         AddTrack(tracks, seen, fileName, relDir, container, "", kind, dur, "", "", file, 0, len, len);
+    }
+
+    private static int ApplyDurationRule(int kind, double dur, string entryPath, string archiveName, string relDir, double minMusicSeconds)
+    {
+        if (minMusicSeconds > 0)
+        {
+            if (kind == 0 && dur > 0 && dur < minMusicSeconds)
+                return 2;
+            return kind;
+        }
+
+        if (kind == 0 && dur > 0 && dur < 15.0 && !HasMusicHint(entryPath, archiveName, relDir))
+            return 2;
+
+        return kind;
     }
 
     private static int RunExtract(string trackJsonPath, string outDir)
