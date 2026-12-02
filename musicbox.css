@@ -348,28 +348,36 @@ html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-hero, .vmb-player-bar) {
   container: vmb-tracks / inline-size;
 }
 .vmb-hero {
-  position: relative;
-  isolation: isolate;
+  --vmb-illustration-height: clamp(128px, 19vh, 238px);
   display: flex;
   min-width: 0;
   align-items: center;
   padding: clamp(14px, 1.2vw, 22px) clamp(16px, 1.65vw, 28px);
   gap: clamp(14px, 1.5vw, 24px);
-  overflow: hidden;
 }
-.vmb-hero-backdrop {
-  pointer-events: none;
-  position: absolute;
-  z-index: -1;
-  inset: 0 0 0 auto;
-  width: min(72%, 1120px);
-  height: 100%;
-  object-fit: cover;
-  object-position: center 27%;
-  opacity: 0;
-  mask-image: linear-gradient(90deg, transparent 23%, #000 70%);
+.vmb-hero-illustration {
+  --vmb-illustration-tools: 26px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--vmb-illustration-tools);
+  place-items: center;
+  flex: none;
+  width: calc(var(--vmb-illustration-height) * var(--vmb-illustration-ratio) + var(--vmb-illustration-tools) + 8px);
+  max-width: 53%;
+  padding: 3px;
+  color: var(--vmb-ink);
+  background: var(--vmb-soft);
+  border: 1px solid var(--vmb-rim);
+  border-radius: calc(var(--vmb-radius) - 6px);
+  box-shadow: var(--vmb-shadow);
+  cursor: zoom-in;
 }
-.vmb-hero.has-art .vmb-hero-backdrop { opacity: 1; }
+.vmb-hero-illustration img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+.vmb-hero-illustration:hover { border-color: var(--vmb-accent); }
 .vmb-hero-cover {
   width: 94px;
   height: 123px;
@@ -378,7 +386,9 @@ html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-hero, .vmb-player-bar) {
   box-shadow: 0 6px 17px #1526424d;
 }
 .vmb-hero-cover img { object-position: center 35%; }
-.vmb-hero-info { min-width: 0; flex: 1; max-width: clamp(235px, 42%, 36rem); }
+.vmb-hero:has(.vmb-hero-illustration[hidden]) .vmb-hero-cover.has-image { background: var(--vmb-soft); }
+.vmb-hero:has(.vmb-hero-illustration[hidden]) .vmb-hero-cover img { object-fit: contain; object-position: center; }
+.vmb-hero-info { min-width: 0; flex: 1; }
 .vmb-hero-kicker {
   display: inline-flex;
   align-items: center;
@@ -727,8 +737,43 @@ html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-hero, .vmb-player-bar) {
 .vmb-name-error:empty { display: none; }
 .vmb-name-actions { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 
+.vmb-art-dialog {
+  position: fixed;
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  max-height: calc(100vh - 28px);
+  margin: auto;
+  padding: 10px;
+  color: var(--vmb-ink);
+  background: var(--vmb-sheen), var(--vmb-surface);
+  backdrop-filter: blur(18px) saturate(125%);
+  border: 1px solid var(--vmb-rim);
+  border-radius: var(--vmb-radius);
+  box-shadow: var(--vmb-shadow);
+}
+.vmb-art-dialog::backdrop { background: #253b6155; backdrop-filter: blur(5px); }
+.vmb-art-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.vmb-art-dialog-header h2 {
+  margin: 0;
+  padding-inline: 6px;
+  overflow: hidden;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vmb-art-dialog > img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(1600px, calc(100vw - 52px));
+  max-height: calc(100vh - 110px);
+  object-fit: contain;
+}
+
 @media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :is(.vmb-game-item, .vmb-track-row, .vmb-btn, .vmb-icon-btn, .vmb-tab, .vmb-search, .vmb-duration-field) {
+  :is(.vmb-game-item, .vmb-track-row, .vmb-btn, .vmb-icon-btn, .vmb-tab, .vmb-search, .vmb-duration-field, .vmb-hero-illustration) {
     position: relative;
     isolation: isolate;
     transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
@@ -760,7 +805,7 @@ html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-hero, .vmb-player-bar) {
 }
 
 @container vmb-tracks (max-width: 740px) {
-  .vmb-hero-backdrop { width: 60%; }
+  .vmb-hero-illustration { max-width: 46%; }
 }
 @container vmb-tracks (max-width: 510px) {
   .vmb-tracks-top { padding-inline: 9px; }
@@ -769,11 +814,13 @@ html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-hero, .vmb-player-bar) {
   .vmb-track-grid { grid-template-columns: 30px minmax(0, 1fr) 43px 30px; gap: 5px; }
   .vmb-col-src { display: none; }
   .vmb-hero { padding-inline: 14px; gap: 13px; }
+  .vmb-hero-illustration { --vmb-illustration-tools: 19px; max-width: 40%; }
 }
 @container vmb-tracks (max-width: 355px) {
   .vmb-tracks-top { flex-wrap: wrap; }
   .vmb-tracks-top > .vmb-search { width: 100%; }
   .vmb-hero-cover { width: 61px; height: 80px; }
+  .vmb-hero:has(.vmb-hero-illustration:not([hidden])) .vmb-hero-cover { display: none; }
   .vmb-hero .vmb-btn { padding-inline: 6px; }
 }
 @media (max-width: 850px) {
@@ -813,7 +860,7 @@ html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-hero, .vmb-player-bar) {
 @media (max-height: 650px) {
   .vmb-page, .vmb-mini-bar { --vmb-gap: 10px; }
   .vmb-header { padding-block: 6px; }
-  .vmb-hero { padding-block: 10px; }
+  .vmb-hero { --vmb-illustration-height: 96px; padding-block: 10px; }
   .vmb-hero-cover { width: 70px; height: 92px; }
   .vmb-album-title { font-size: clamp(20px, 2.4vw, 29px); }
   .vmb-album-actions { margin-top: 7px; }
@@ -824,7 +871,7 @@ html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-hero, .vmb-player-bar) {
 }
 @media (max-height: 520px) {
   .vmb-page, .vmb-mini-bar { --vmb-gap: 8px; }
-  .vmb-hero { padding-block: 7px; }
+  .vmb-hero { --vmb-illustration-height: 73px; padding-block: 7px; }
   .vmb-hero-cover { width: 54px; height: 71px; }
   .vmb-hero-kicker { display: none; }
   .vmb-album-title { font-size: 20px; }
@@ -834,7 +881,7 @@ html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-hero, .vmb-player-bar) {
 @media (max-height: 460px) {
   .vmb-page, .vmb-mini-bar { --vmb-gap: 6px; }
   .vmb-header, .vmb-player-bar { padding-block: 5px; }
-  .vmb-hero { padding-block: 5px; }
+  .vmb-hero { --vmb-illustration-height: 60px; padding-block: 5px; }
   .vmb-hero-cover { width: 46px; height: 60px; }
   .vmb-album-actions { margin-top: 4px; }
   .vmb-tracks-top { padding-block: 3px; }

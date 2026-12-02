@@ -34,6 +34,7 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
     refresh: 'M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z',
     folder: 'M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2Zm10 14H4V8h16z',
     search: 'M10 3a7 7 0 1 0 4.17 12.62l4.6 4.6 1.45-1.45-4.6-4.6A7 7 0 0 0 10 3Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z',
+    expand: 'M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z',
     edit: 'M16.6 3.4a2 2 0 0 1 2.8 0l1.2 1.2a2 2 0 0 1 0 2.8L9 19l-6 2 2-6L16.6 3.4ZM8 17.3l9.4-9.4-1.3-1.3-9.4 9.4-.7 2z',
     equalizer: 'M4 10h3v9H4zm6.5-6h3v15h-3zM17 7h3v12h-3z',
     albums: 'M3 5h3v14H3zm6 0h3v14H9zm5.3 1.1 3.1-1.1 4.6 13-3.1 1.1z'
@@ -207,13 +208,6 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
 
   const main = el('div', 'vmb-tracks-pane');
   const hero = el('div', 'vmb-hero');
-  const heroBackdrop = el('img', 'vmb-hero-backdrop');
-  heroBackdrop.alt = '';
-  heroBackdrop.decoding = 'async';
-  heroBackdrop.addEventListener('load', () => {
-    hero.classList.toggle('has-art', heroBackdrop.naturalWidth > heroBackdrop.naturalHeight);
-  });
-  heroBackdrop.addEventListener('error', () => hero.classList.remove('has-art'));
   const heroArt = createArtwork('vmb-hero-cover');
   const heroInfo = el('div', 'vmb-hero-info');
   const albumTitle = el('h2', 'vmb-album-title', '选一部作品');
@@ -224,7 +218,43 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
   const openDirBtn = iconButton('folder', '打开游戏目录', 'vmb-btn vmb-icon-btn');
   albumActions.append(playAlbum, rescanBtn, openDirBtn);
   heroInfo.append(el('span', 'vmb-hero-kicker', '游戏原声'), albumTitle, albumSub, albumActions);
-  hero.append(heroBackdrop, heroArt.frame, heroInfo);
+
+  const illustrationBtn = button('vmb-hero-illustration');
+  illustrationBtn.hidden = true;
+  labelButton(illustrationBtn, '放大查看插图');
+  illustrationBtn.setAttribute('aria-haspopup', 'dialog');
+  const illustration = el('img');
+  illustration.alt = '';
+  illustration.decoding = 'async';
+  illustration.addEventListener('load', () => {
+    if (illustration.currentSrc !== illustration.src || illustration.naturalWidth <= illustration.naturalHeight) return;
+    illustrationBtn.style.setProperty('--vmb-illustration-ratio', illustration.naturalWidth / illustration.naturalHeight);
+    illustrationBtn.hidden = false;
+  });
+  illustration.addEventListener('error', () => { illustrationBtn.hidden = true; });
+  illustrationBtn.append(illustration, icon('expand', 16));
+  hero.append(heroArt.frame, heroInfo, illustrationBtn);
+
+  const artDialog = el('dialog', 'vmb-art-dialog');
+  const artHeader = el('div', 'vmb-art-dialog-header');
+  const artTitle = el('h2');
+  artTitle.id = 'vmb-art-dialog-title';
+  artDialog.setAttribute('aria-labelledby', artTitle.id);
+  const closeArtBtn = iconButton('close', '关闭插图预览', 'vmb-btn vmb-icon-btn');
+  closeArtBtn.autofocus = true;
+  const artPreview = el('img');
+  illustrationBtn.addEventListener('click', () => {
+    setTitle(artTitle, albumTitle.textContent);
+    artPreview.alt = artTitle.textContent + '的插图';
+    artPreview.src = illustration.currentSrc;
+    artDialog.showModal();
+  });
+  closeArtBtn.addEventListener('click', () => artDialog.close());
+  artDialog.addEventListener('click', (event) => {
+    if (event.target === artDialog) artDialog.close();
+  });
+  artHeader.append(artTitle, closeArtBtn);
+  artDialog.append(artHeader, artPreview);
 
   const panel = el('div', 'vmb-track-panel');
   const tracksTop = el('div', 'vmb-tracks-top');
@@ -363,10 +393,10 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
   const fullBar = playerBar(false);
   const miniBar = playerBar(true);
   const bars = [fullBar, miniBar];
-  page.append(header, body, fullBar.bar, nameDialog);
+  page.append(header, body, fullBar.bar, nameDialog, artDialog);
 
   const pointerLight = window.matchMedia('(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)');
-  const pointerControls = '.vmb-game-item, .vmb-track-row, .vmb-btn, .vmb-icon-btn, .vmb-tab, .vmb-search, .vmb-duration-field';
+  const pointerControls = '.vmb-game-item, .vmb-track-row, .vmb-btn, .vmb-icon-btn, .vmb-tab, .vmb-search, .vmb-duration-field, .vmb-hero-illustration';
   let litControl = null;
   let pointerFrame = 0;
   let pointerX, pointerY;
@@ -423,6 +453,7 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
     clearPointerLight();
     if (document.activeElement === minDurInput) minDurInput.blur();
     if (nameDialog.open) nameDialog.close();
+    if (artDialog.open) artDialog.close();
     state.open = false;
     navLink.removeAttribute('aria-current');
     page.remove();
@@ -520,9 +551,10 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
       tab.setAttribute('aria-pressed', String(state.kind === id));
     }
     if (heroArt.id !== (game?.id || '')) {
-      hero.classList.remove('has-art');
-      if (game) heroBackdrop.src = coverUrl(game.id) + '&variant=wide';
-      else heroBackdrop.removeAttribute('src');
+      if (artDialog.open) artDialog.close();
+      illustrationBtn.hidden = true;
+      if (game) illustration.src = coverUrl(game.id) + '&variant=wide';
+      else illustration.removeAttribute('src');
       setArtwork(heroArt, game?.id || '');
     }
     setTitle(albumTitle, game?.name || '选一部作品');
@@ -1040,6 +1072,7 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
       }
     }
     if (nameDialog.open) nameDialog.close();
+    if (artDialog.open) artDialog.close();
     navLink.remove();
     page.remove();
     miniBar.bar.remove();
