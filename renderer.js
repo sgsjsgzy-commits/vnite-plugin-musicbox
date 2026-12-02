@@ -1,7 +1,13 @@
-function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMinMinutes) {
-  window[instanceKey]?.();
+async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMinMinutes) {
+  await window[instanceKey]?.();
   const ipc = window.electron?.ipcRenderer;
-  if (!ipc) return;
+  const appRoot = document.getElementById('root');
+  const router = window.__TSR_ROUTER__;
+  const rootRoute = router?.routeTree;
+  const Route = router?.routesById?.['/plugin']?.constructor;
+  const pagePath = '/musicbox';
+  if (!ipc || !appRoot || !Route || !Array.isArray(rootRoute?.children) ||
+    typeof router.buildRouteTree !== 'function' || router.routesByPath?.[pagePath]) return;
 
   const state = {
     open: false, ready: false, games: [], selectedGameId: '', playingGameId: '',
@@ -136,31 +142,30 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMin
   styleEl.textContent = styles;
   document.head.append(styleEl);
 
-  const navBtn = iconButton('music', '音乐盒', 'vmb-nav-btn');
-  navBtn.setAttribute('aria-controls', 'vmb-overlay');
-  navBtn.setAttribute('aria-expanded', 'false');
-  navBtn.addEventListener('click', () => setOverlayOpen(!state.open));
+  const navLink = el('a', 'vmb-nav-link non-draggable');
+  navLink.href = router.history.createHref(pagePath);
+  labelButton(navLink, '音乐盒');
+  navLink.append(icon('music', 19));
+  navLink.addEventListener('click', (event) => {
+    event.preventDefault();
+    openMusicBox();
+  });
 
-  const overlay = el('section', 'vmb-overlay');
-  overlay.id = 'vmb-overlay';
-  overlay.setAttribute('aria-label', '音乐盒');
+  const page = el('section', 'vmb-page');
+  page.setAttribute('aria-labelledby', 'vmb-title');
   const header = el('header', 'vmb-header');
-  const brand = el('div', 'vmb-brand');
-  const emblem = el('span', 'vmb-emblem');
-  emblem.append(icon('music', 19));
-  const brandText = el('div', 'vmb-brand-text');
-  brandText.append(el('h1', 'vmb-title', '音乐盒'), el('span', 'vmb-overline', 'VISUAL NOVEL SOUND ROOM'));
-  brand.append(emblem, brandText);
-  const headerTools = el('div', 'vmb-header-tools');
+  const heading = el('div', 'vmb-heading');
+  const title = el('h1', 'vmb-title', '音乐盒');
+  title.id = 'vmb-title';
   const statsBadge = el('span', 'vmb-stats', '正在载入曲库…');
   statsBadge.setAttribute('role', 'status');
-  const scanAllBtn = button('vmb-btn', '扫描曲库', 'refresh');
-  const closeBtn = iconButton('close', '收起音乐盒');
-  headerTools.append(statsBadge, scanAllBtn, closeBtn);
-  header.append(brand, headerTools);
+  heading.append(title, statsBadge);
+  const scanAllBtn = button('vmb-btn vmb-btn-primary', '扫描曲库', 'refresh');
+  header.append(heading, scanAllBtn);
 
+  const glassCard = ' bg-card/[calc(var(--glass-opacity)/2)]';
   const body = el('div', 'vmb-body');
-  const gamesPane = el('aside', 'vmb-games-pane');
+  const gamesPane = el('aside', 'vmb-games-pane' + glassCard);
   gamesPane.setAttribute('aria-label', '作品曲库');
   const gamesHeading = el('div', 'vmb-games-heading');
   const gamesCount = el('span', 'vmb-games-count');
@@ -201,7 +206,7 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMin
   filter.append(filterRow, durationHint);
   gamesPane.append(gamesTools, gamesList, filter);
 
-  const main = el('main', 'vmb-tracks-pane');
+  const main = el('div', 'vmb-tracks-pane');
   const hero = el('div', 'vmb-hero');
   const heroBackdrop = el('img', 'vmb-hero-backdrop');
   heroBackdrop.alt = '';
@@ -220,7 +225,7 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMin
   heroInfo.append(el('span', 'vmb-hero-kicker', '游戏原声'), albumTitle, albumSub, albumActions);
   hero.append(heroBackdrop, el('div', 'vmb-hero-scrim'), heroArt.frame, heroInfo);
 
-  const panel = el('div', 'vmb-track-panel');
+  const panel = el('div', 'vmb-track-panel' + glassCard);
   const tracksTop = el('div', 'vmb-tracks-top');
   const tabsWrap = el('div', 'vmb-tabs');
   tabsWrap.setAttribute('role', 'group');
@@ -275,7 +280,7 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMin
   let editingTrack = null;
 
   function playerBar(isMini) {
-    const bar = el('div', 'vmb-player-bar' + (isMini ? ' vmb-mini-bar' : ''));
+    const bar = el('div', 'vmb-player-bar' + glassCard + (isMini ? ' vmb-mini-bar' : ''));
     const info = el('div', 'vmb-now-info');
     const art = createArtwork('vmb-now-cover');
     const textBox = el('div', 'vmb-now-text');
@@ -315,9 +320,10 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMin
     vol.setAttribute('aria-label', '音量');
     tools.append(muteBtn, vol);
     if (isMini) {
-      const expandBtn = button('vmb-btn', '展开');
+      const expandBtn = button('vmb-btn', '音乐盒');
+      labelButton(expandBtn, '返回音乐盒');
       const stopBtn = iconButton('close', '停止播放并关闭迷你播放器');
-      expandBtn.addEventListener('click', () => setOverlayOpen(true));
+      expandBtn.addEventListener('click', openMusicBox);
       stopBtn.addEventListener('click', stopPlayback);
       tools.append(expandBtn, stopBtn);
     }
@@ -350,8 +356,7 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMin
   const fullBar = playerBar(false);
   const miniBar = playerBar(true);
   const bars = [fullBar, miniBar];
-  overlay.append(header, body, fullBar.bar, nameDialog);
-  document.body.append(overlay, miniBar.bar);
+  page.append(header, body, fullBar.bar, nameDialog);
 
   let displayTracks = [];
   const rowByTrack = new Map();
@@ -362,17 +367,17 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMin
   let playRevision = 0;
   let disposed = false;
 
-  function setOverlayOpen(next) {
-    state.open = next;
-    overlay.classList.toggle('is-open', next);
-    navBtn.classList.toggle('is-active', next);
-    navBtn.setAttribute('aria-expanded', String(next));
-    if (next) {
-      if (state.ready) renderLibrary();
-      refreshSnapshot();
-    } else {
-      navBtn.focus({ preventScroll: true });
-    }
+  function openMusicBox() {
+    if (router.state.location.pathname !== pagePath) router.navigate({ to: pagePath });
+  }
+
+  function leaveMusicBox() {
+    if (!state.open) return;
+    if (document.activeElement === minDurInput) minDurInput.blur();
+    if (nameDialog.open) nameDialog.close();
+    state.open = false;
+    navLink.removeAttribute('aria-current');
+    page.remove();
     renderBars();
   }
 
@@ -584,7 +589,7 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMin
     const isLoading = Boolean(state.loadingTrackId);
     const mode = state.playMode === 'single' ? ['loopOne', '单曲循环']
       : state.playMode === 'shuffle' ? ['shuffle', '随机播放'] : ['loopList', '列表循环'];
-    navBtn.classList.toggle('is-playing', playing);
+    navLink.classList.toggle('is-playing', playing);
     miniBar.bar.classList.toggle('is-visible', state.showMiniPlayer && !state.open && Boolean(track));
     for (const bar of bars) {
       setArtwork(bar.art, track ? state.playingGameId : '');
@@ -738,7 +743,7 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMin
     }).catch(() => {
       if (!state.ready) {
         setText(statsBadge, '曲库载入失败');
-        state.scanError = '暂时无法读取曲库。请收起音乐盒后重新打开。';
+        state.scanError = '暂时无法读取曲库。请切换页面后重新打开音乐盒。';
         if (state.open) renderTracks();
       }
     });
@@ -854,10 +859,6 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMin
     renderTracks(true);
     renderBars();
   });
-  closeBtn.addEventListener('click', () => setOverlayOpen(false));
-  overlay.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !nameDialog.open && !e.defaultPrevented) setOverlayOpen(false);
-  });
   playAlbum.addEventListener('click', () => {
     const game = selectedGame();
     if (game && displayTracks.length) playTrack(game, displayTracks[0], displayTracks);
@@ -930,39 +931,54 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMin
     } catch {}
   }
 
-  let mountObserver;
-  let raf = 0;
-  function ensureSidebarButton() {
-    if (!navBtn.isConnected) {
-      const topGroup = document.querySelector('div[class*="w-[56px]"]')?.firstElementChild;
-      if (topGroup) topGroup.append(navBtn);
-    }
-    if (navBtn.isConnected) mountObserver?.disconnect();
-    return navBtn.isConnected;
+  // Vnite 4.x renders an Outlet below the titlebar. Register a child of the
+  // root route and mount our DOM in that layout while its outlet is empty.
+  const route = new Route({ getParentRoute: () => rootRoute, path: pagePath, component: () => null });
+  rootRoute.addChildren([...rootRoute.children, route]);
+  router.buildRouteTree();
+
+  function syncAppLayout() {
+    const titlebar = appRoot.querySelector('[data-titlebar="true"]');
+    const outlet = titlebar?.nextElementSibling;
+    const navGroup = titlebar?.parentElement?.previousElementSibling?.firstElementChild;
+    if (!outlet || !navGroup?.querySelector('a[href$="#/plugin"]')) return false;
+
+    if (navLink.parentElement !== navGroup) navGroup.append(navLink);
+    if (miniBar.bar.previousElementSibling !== outlet) outlet.after(miniBar.bar);
+    if (router.state.matches.some((match) => match.routeId === route.id)) {
+      if (page.parentElement !== outlet) outlet.append(page);
+      if (!state.open) {
+        state.open = true;
+        navLink.setAttribute('aria-current', 'page');
+        if (state.ready) renderLibrary();
+        refreshSnapshot();
+        renderBars();
+      }
+    } else leaveMusicBox();
+    return true;
   }
 
-  if (!ensureSidebarButton()) {
+  const offNavigate = router.subscribe('onBeforeNavigate', ({ toLocation }) => {
+    if (toLocation.pathname !== pagePath) leaveMusicBox();
+  });
+  const offResolved = router.subscribe('onResolved', syncAppLayout);
+  let mountObserver;
+  if (!syncAppLayout()) {
     mountObserver = new MutationObserver(() => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        ensureSidebarButton();
-      });
+      if (syncAppLayout()) mountObserver.disconnect();
     });
-    mountObserver.observe(document.body, { childList: true, subtree: true });
+    mountObserver.observe(appRoot, { childList: true, subtree: true });
   }
-  window.addEventListener('hashchange', ensureSidebarButton);
-  window.addEventListener('popstate', ensureSidebarButton);
   renderStats();
   renderTracks(true);
   renderBars();
 
-  window[instanceKey] = () => {
+  let disposal;
+  window[instanceKey] = () => disposal ??= (async () => {
     disposed = true;
     mountObserver?.disconnect();
-    window.removeEventListener('hashchange', ensureSidebarButton);
-    window.removeEventListener('popstate', ensureSidebarButton);
-    if (raf) cancelAnimationFrame(raf);
+    offNavigate();
+    offResolved();
     if (typeof offProgress === 'function') offProgress();
     else ipc.removeAllListeners?.(channels.PROGRESS);
     stopPlayback();
@@ -971,10 +987,23 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMin
         try { navigator.mediaSession.setActionHandler(action, null); } catch {}
       }
     }
-    navBtn.remove();
-    overlay.remove();
+    if (nameDialog.open) nameDialog.close();
+    navLink.remove();
+    page.remove();
     miniBar.bar.remove();
     styleEl.remove();
-    delete window[instanceKey];
-  };
+    try {
+      if (router.state.location.pathname === pagePath) {
+        await router.navigate({ to: '/library/home', replace: true });
+      }
+      await router.latestLoadPromise;
+      router.clearCache({ filter: (match) => match.routeId === route.id });
+      rootRoute.addChildren(rootRoute.children.filter((child) => child !== route));
+      router.buildRouteTree();
+    } finally {
+      delete window[instanceKey];
+    }
+  })();
+
+  if (router.state.location.pathname === pagePath) await router.load();
 }
