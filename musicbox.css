@@ -23,7 +23,7 @@
   text-shadow: var(--vmb-text-shadow);
 }
 
-.vmb-page, .vmb-mini-bar, .vmb-hero, .vmb-name-dialog {
+.vmb-page, .vmb-mini-bar, .vmb-name-dialog {
   --vmb-field: #ffffff52;
   --vmb-ink: #15243a;
   --vmb-dim: #2a3d57;
@@ -48,7 +48,7 @@ html.dark :is(.vmb-page, .vmb-mini-bar) {
   color-scheme: dark;
 }
 
-.vmb-hero, .vmb-name-dialog { color-scheme: light; text-shadow: none; }
+.vmb-name-dialog { color-scheme: light; text-shadow: none; }
 .vmb-page *, .vmb-mini-bar *, .vmb-nav-link { box-sizing: border-box; }
 .vmb-page :is(button, input), .vmb-mini-bar :is(button, input) { font: inherit; text-shadow: inherit; }
 .vmb-page [lang="ja"], .vmb-mini-bar [lang="ja"] {
@@ -91,14 +91,14 @@ html.dark :is(.vmb-page, .vmb-mini-bar) {
 }
 .vmb-nav-link:focus-visible { outline: 2px solid var(--primary, #357ccc); outline-offset: 2px; }
 
-.vmb-header, .vmb-games-pane, .vmb-track-panel, .vmb-player-bar {
+.vmb-header, .vmb-games-pane, .vmb-hero, .vmb-track-panel, .vmb-player-bar {
   border: 1px solid var(--vmb-rim);
   border-radius: var(--vmb-radius);
   background-color: var(--vmb-surface);
   box-shadow: var(--vmb-shadow);
 }
-.vmb-header, .vmb-games-pane, .vmb-player-bar { background-image: var(--vmb-sheen); }
-html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-player-bar) {
+.vmb-header, .vmb-games-pane, .vmb-hero, .vmb-player-bar { background-image: var(--vmb-sheen); }
+html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-hero, .vmb-player-bar) {
   backdrop-filter: blur(12px) saturate(125%);
 }
 
@@ -355,44 +355,35 @@ html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-player-bar) {
   align-items: center;
   padding: clamp(14px, 1.2vw, 22px) clamp(16px, 1.65vw, 28px);
   gap: clamp(14px, 1.5vw, 24px);
-  border: 1px solid var(--vmb-rim);
-  border-radius: var(--vmb-radius);
-  background: linear-gradient(118deg, #fff5fc 10%, #eef0ff 56%, #c3d6f4);
-  color: #252743;
-  box-shadow: var(--vmb-shadow);
   overflow: hidden;
 }
-.vmb-hero-backdrop, .vmb-hero-scrim { pointer-events: none; position: absolute; z-index: -1; }
 .vmb-hero-backdrop {
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
   inset: 0 0 0 auto;
-  width: 74%;
+  width: min(72%, 1120px);
   height: 100%;
   object-fit: cover;
   object-position: center 27%;
   opacity: 0;
-  mask-image: linear-gradient(90deg, transparent, #000 54%);
+  mask-image: linear-gradient(90deg, transparent 23%, #000 70%);
 }
 .vmb-hero.has-art .vmb-hero-backdrop { opacity: 1; }
-.vmb-hero-scrim {
-  inset: 0;
-  background:
-    linear-gradient(90deg, #faf0fc 0%, #f4effef2 22%, #eef0ffb3 39%, #e9edff0d 71%, transparent),
-    linear-gradient(0deg, #8aa5d62b, transparent 55%);
-}
 .vmb-hero-cover {
   width: 94px;
   height: 123px;
   border-radius: 11px;
-  border: 1px solid #fffd;
-  box-shadow: 0 6px 17px #50477639;
+  border: 1px solid var(--vmb-rim);
+  box-shadow: 0 6px 17px #1526424d;
 }
 .vmb-hero-cover img { object-position: center 35%; }
-.vmb-hero-info { min-width: 0; flex: 1; max-width: 36rem; }
+.vmb-hero-info { min-width: 0; flex: 1; max-width: clamp(235px, 42%, 36rem); }
 .vmb-hero-kicker {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: #594878;
+  color: var(--vmb-accent);
   font-size: 11px;
   font-weight: 650;
   letter-spacing: .14em;
@@ -401,7 +392,7 @@ html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-player-bar) {
   content: "";
   width: 13px;
   height: 1px;
-  background: #8b70aa;
+  background: currentColor;
 }
 .vmb-album-title {
   margin: 4px 0 1px;
@@ -414,7 +405,7 @@ html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-player-bar) {
   white-space: nowrap;
 }
 .vmb-album-sub {
-  color: #4a4966;
+  color: var(--vmb-dim);
   font-size: 13px;
   max-width: 100%;
   overflow: hidden;
@@ -768,6 +759,9 @@ html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-player-bar) {
   html.dark :is(.vmb-page, .vmb-mini-bar) { --vmb-tint: #304664; }
 }
 
+@container vmb-tracks (max-width: 740px) {
+  .vmb-hero-backdrop { width: 60%; }
+}
 @container vmb-tracks (max-width: 510px) {
   .vmb-tracks-top { padding-inline: 9px; }
   .vmb-page .vmb-tab { padding-inline: 6px; }

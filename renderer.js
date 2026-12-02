@@ -210,7 +210,9 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
   const heroBackdrop = el('img', 'vmb-hero-backdrop');
   heroBackdrop.alt = '';
   heroBackdrop.decoding = 'async';
-  heroBackdrop.addEventListener('load', () => hero.classList.add('has-art'));
+  heroBackdrop.addEventListener('load', () => {
+    hero.classList.toggle('has-art', heroBackdrop.naturalWidth > heroBackdrop.naturalHeight);
+  });
   heroBackdrop.addEventListener('error', () => hero.classList.remove('has-art'));
   const heroArt = createArtwork('vmb-hero-cover');
   const heroInfo = el('div', 'vmb-hero-info');
@@ -222,7 +224,7 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
   const openDirBtn = iconButton('folder', '打开游戏目录', 'vmb-btn vmb-icon-btn');
   albumActions.append(playAlbum, rescanBtn, openDirBtn);
   heroInfo.append(el('span', 'vmb-hero-kicker', '游戏原声'), albumTitle, albumSub, albumActions);
-  hero.append(heroBackdrop, el('div', 'vmb-hero-scrim'), heroArt.frame, heroInfo);
+  hero.append(heroBackdrop, heroArt.frame, heroInfo);
 
   const panel = el('div', 'vmb-track-panel');
   const tracksTop = el('div', 'vmb-tracks-top');
