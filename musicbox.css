@@ -1,28 +1,56 @@
-/* Use the same theme tokens and glass opacity as the surrounding Vnite pages. */
+/* Let the host wallpaper show through its existing blur. */
 .vmb-page,
-.vmb-mini-bar,
-.vmb-nav-link {
-  --vmb-font: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Yu Gothic UI", system-ui, sans-serif;
-  --vmb-gutter: clamp(12px, 2vw, 24px);
-  --vmb-surface: color-mix(in oklab, var(--card, #f7f9fc) calc(var(--glass-opacity, 80%) / 2), transparent);
-  --vmb-field: color-mix(in oklab, var(--input, #e2eaf5) 70%, transparent);
-  --vmb-soft: color-mix(in oklab, var(--muted, #e5edf6) 48%, transparent);
-  --vmb-line: var(--border, #a2b4cb55);
-  --vmb-ink: var(--foreground, #1d2a3c);
-  --vmb-dim: var(--muted-foreground, #526177);
-  --vmb-accent: var(--primary, #306db3);
-  --vmb-accent-on: var(--primary-foreground, #fff);
-  --vmb-accent-soft: color-mix(in oklab, var(--accent, #dbe8f6) min(100%, var(--glass-opacity, 80%) * 2), transparent);
-  --vmb-error: var(--destructive, #ae3849);
-  --vmb-radius: calc(var(--radius, 10px) + 4px);
-  --vmb-shadow: 0 2px 12px #0d172222;
-  font: 400 14px/1.45 var(--font-sans, var(--vmb-font));
+.vmb-mini-bar {
+  --vmb-font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  --vmb-gutter: clamp(12px, 1.25vw, 28px);
+  --vmb-gap: clamp(10px, 1vw, 20px);
+  --vmb-tint: #f2f7ff;
+  --vmb-opacity: clamp(19%, calc(11% + var(--glass-opacity, 60%) * .25), 36%);
+  --vmb-surface: color-mix(in srgb, var(--vmb-tint) var(--vmb-opacity), transparent);
+  --vmb-sheen: linear-gradient(155deg, #ffffff36, #ffffff04 52%, #c6dbff14);
+  --vmb-rim: #ffffff76;
+  --vmb-soft: #ffffff20;
+  --vmb-line: #2b476a40;
+  --vmb-accent-on: #102849;
+  --vmb-accent-fill: color-mix(in srgb, var(--primary, #5494dc) 48%, #f4f8ff);
+  --vmb-radius: clamp(14px, 1.4vw, 22px);
+  --vmb-shadow: inset 0 1px 0 #ffffff45, 0 6px 24px #15264226;
+  --vmb-glow: #ffffff82;
+  --vmb-text-shadow: 0 1px 2px #f2f7ffc9, 0 0 5px #edf5ffb0;
+  color-scheme: light;
+  font: 400 14px/1.45 var(--vmb-font);
   color: var(--vmb-ink);
+  text-shadow: var(--vmb-text-shadow);
 }
 
-html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
+.vmb-page, .vmb-mini-bar, .vmb-hero, .vmb-name-dialog {
+  --vmb-field: #ffffff52;
+  --vmb-ink: #15243a;
+  --vmb-dim: #2a3d57;
+  --vmb-accent: color-mix(in oklab, var(--primary, #357ccc) 36%, #143151);
+  --vmb-accent-soft: color-mix(in srgb, var(--primary, #5494dc) 21%, #f7faffe0);
+  --vmb-error: #9c2848;
+}
+
+html.dark :is(.vmb-page, .vmb-mini-bar) {
+  --vmb-tint: #c7d9f7;
+  --vmb-sheen: linear-gradient(155deg, #edf6ff27, #d7e8ff04 55%, #9dbff714);
+  --vmb-ink: #f8fbff;
+  --vmb-dim: #e3edf9;
+  --vmb-accent: color-mix(in srgb, var(--primary, #86b6ff) 37%, #e8f5ff);
+  --vmb-accent-soft: color-mix(in srgb, var(--primary, #86b6ff) 23%, #31518454);
+  --vmb-error: #ffccde;
+  --vmb-field: #e6efff23;
+  --vmb-soft: #e6efff14;
+  --vmb-line: #e4eeff4a;
+  --vmb-glow: #deefff57;
+  --vmb-text-shadow: 0 1px 2px #0c1838eb, 0 0 7px #142548b0;
+  color-scheme: dark;
+}
+
+.vmb-hero, .vmb-name-dialog { color-scheme: light; text-shadow: none; }
 .vmb-page *, .vmb-mini-bar *, .vmb-nav-link { box-sizing: border-box; }
-.vmb-page :is(button, input), .vmb-mini-bar :is(button, input) { font: inherit; }
+.vmb-page :is(button, input), .vmb-mini-bar :is(button, input) { font: inherit; text-shadow: inherit; }
 .vmb-page [lang="ja"], .vmb-mini-bar [lang="ja"] {
   font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", var(--vmb-font);
 }
@@ -34,15 +62,16 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   width: 36px;
   height: 36px;
   border-radius: calc(var(--radius, 10px) - 2px);
+  color: var(--foreground, #19283e);
   background: transparent;
   cursor: pointer;
 }
 .vmb-nav-link:is(:hover, [aria-current="page"]) {
-  background: var(--vmb-accent-soft);
-  color: var(--accent-foreground, var(--vmb-ink));
+  background: color-mix(in srgb, var(--accent, #c4dcfb) 76%, transparent);
+  color: var(--accent-foreground, #19283e);
 }
 .vmb-nav-link[aria-current="page"] { box-shadow: 0 1px 2px #0002; }
-.vmb-nav-link.is-playing:not([aria-current]) { color: var(--vmb-accent); }
+.vmb-nav-link.is-playing:not([aria-current]) { color: var(--primary, #357ccc); }
 
 .vmb-page {
   display: grid;
@@ -50,14 +79,27 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  max-width: calc(80rem + 2 * var(--vmb-gutter));
-  gap: 16px;
-  padding: 34px var(--vmb-gutter) 24px;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--vmb-gap);
+  padding: var(--vmb-gap) var(--vmb-gutter);
   background: transparent;
 }
-.vmb-page :focus-visible, .vmb-mini-bar :focus-visible, .vmb-nav-link:focus-visible {
+.vmb-page :focus-visible, .vmb-mini-bar :focus-visible {
   outline: 2px solid var(--vmb-accent);
   outline-offset: 2px;
+}
+.vmb-nav-link:focus-visible { outline: 2px solid var(--primary, #357ccc); outline-offset: 2px; }
+
+.vmb-header, .vmb-games-pane, .vmb-track-panel, .vmb-player-bar {
+  border: 1px solid var(--vmb-rim);
+  border-radius: var(--vmb-radius);
+  background-color: var(--vmb-surface);
+  box-shadow: var(--vmb-shadow);
+}
+.vmb-header, .vmb-games-pane, .vmb-player-bar { background-image: var(--vmb-sheen); }
+html:not([data-vso-glass="1"]) :is(.vmb-header, .vmb-player-bar) {
+  backdrop-filter: blur(12px) saturate(125%);
 }
 
 .vmb-header {
@@ -66,17 +108,18 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   justify-content: space-between;
   min-width: 0;
   gap: 16px;
+  padding: 9px clamp(12px, 1.35vw, 24px);
 }
 .vmb-heading { min-width: 0; }
 .vmb-title {
   margin: 0;
-  font-size: 24px;
-  line-height: 1.33;
+  font-size: clamp(21px, 1.7vw, 27px);
+  line-height: 1.22;
   font-weight: 700;
 }
 .vmb-stats {
   display: block;
-  margin-top: 3px;
+  margin-top: 2px;
   color: var(--vmb-dim);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -89,36 +132,40 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   gap: 6px;
   flex: none;
   color: var(--vmb-ink);
-  background: var(--vmb-soft);
-  border: 1px solid var(--vmb-line);
-  border-radius: var(--radius, 9px);
-  padding: 0 11px;
-  height: 34px;
+  background: var(--vmb-field);
+  border: 1px solid var(--vmb-rim);
+  border-radius: 999px;
+  padding: 0 13px;
+  height: 36px;
   white-space: nowrap;
   cursor: pointer;
 }
-.vmb-page .vmb-btn, .vmb-mini-bar .vmb-btn { font-size: 12px; font-weight: 600; }
+.vmb-page .vmb-btn, .vmb-mini-bar .vmb-btn { font-size: 13px; font-weight: 650; }
 .vmb-icon-btn {
-  width: 34px;
+  width: 36px;
   padding: 0;
   color: var(--vmb-dim);
   background: transparent;
   border-color: transparent;
 }
-.vmb-btn.vmb-icon-btn { border-color: var(--vmb-line); background: var(--vmb-soft); }
-.vmb-btn-primary {
-  background: var(--vmb-accent);
+.vmb-btn.vmb-icon-btn { border-color: var(--vmb-rim); background: var(--vmb-field); }
+.vmb-btn-primary, .vmb-play-main {
+  background: linear-gradient(155deg, #ffffffa6, transparent 72%), var(--vmb-accent-fill);
   color: var(--vmb-accent-on);
-  border-color: transparent;
+  border-color: var(--vmb-rim);
+  box-shadow: inset 0 1px #fffa, 0 3px 10px #405f8b24;
+}
+:is(.vmb-page, .vmb-mini-bar) :is(.vmb-btn-primary, .vmb-play-main) { text-shadow: none; }
+.vmb-btn-primary {
   padding-inline: 14px;
 }
 .vmb-btn:hover:not(:disabled), .vmb-icon-btn:hover:not(:disabled) {
   background: var(--vmb-accent-soft);
   color: var(--vmb-accent);
-  border-color: color-mix(in srgb, var(--vmb-accent) 34%, var(--vmb-line));
+  border-color: var(--vmb-rim);
 }
-.vmb-btn-primary:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--vmb-accent) 90%, var(--vmb-accent-on));
+.vmb-btn-primary:hover:not(:disabled), .vmb-play-main:hover:not(:disabled) {
+  background: linear-gradient(155deg, #ffffffd9, transparent 72%), var(--vmb-accent-fill);
   color: var(--vmb-accent-on);
 }
 .vmb-page button:disabled, .vmb-mini-bar button:disabled { opacity: .46; cursor: default; }
@@ -128,16 +175,12 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   min-height: 0;
   min-width: 0;
   display: grid;
-  grid-template-columns: clamp(190px, 20vw, 256px) minmax(0, 1fr);
-  gap: clamp(12px, 1.5vw, 22px);
+  grid-template-columns: clamp(205px, 18vw, 314px) minmax(0, 1fr);
+  gap: var(--vmb-gap);
 }
 .vmb-games-pane, .vmb-track-panel {
   min-width: 0;
   min-height: 0;
-  border: 1px solid var(--vmb-line);
-  background: var(--vmb-surface);
-  border-radius: var(--vmb-radius);
-  box-shadow: var(--vmb-shadow);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -145,8 +188,8 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
 .vmb-games-tools {
   display: flex;
   flex-direction: column;
-  padding: 14px 13px 10px;
-  gap: 11px;
+  padding: 14px 14px 8px;
+  gap: 9px;
 }
 .vmb-games-heading {
   display: flex;
@@ -155,7 +198,7 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   min-width: 0;
 }
 .vmb-games-heading svg { color: var(--vmb-accent); }
-.vmb-games-heading h2 { margin: 0; font-size: 14px; font-weight: 700; }
+.vmb-games-heading h2 { margin: 0; font-size: 15px; font-weight: 700; }
 .vmb-games-count {
   margin-left: auto;
   font-size: 11px;
@@ -172,8 +215,8 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   display: flex;
   align-items: center;
   gap: 7px;
-  border: 1px solid var(--vmb-line);
-  border-radius: 9px;
+  border: 1px solid var(--vmb-rim);
+  border-radius: 11px;
   background: var(--vmb-field);
   color: var(--vmb-dim);
   padding: 0 10px;
@@ -221,27 +264,28 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--vmb-dim) 47%, transparent) transparent;
 }
-.vmb-games-list { padding: 0 8px 7px; scrollbar-gutter: stable; }
+.vmb-games-list { padding: 2px 6px 7px 9px; scrollbar-gutter: stable; }
 .vmb-game-item {
   display: flex;
   align-items: center;
   min-width: 0;
   width: 100%;
-  height: 66px;
-  padding: 6px 7px;
+  min-height: 61px;
+  padding: 5px 7px;
   margin: 0 0 3px;
-  gap: 9px;
+  gap: 10px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 12px;
   text-align: left;
   color: var(--vmb-ink);
   background: transparent;
   cursor: pointer;
 }
-.vmb-game-item:hover { background: var(--vmb-soft); }
+.vmb-game-item:hover { background: var(--vmb-field); border-color: var(--vmb-rim); }
 .vmb-game-item.is-selected {
-  border-color: color-mix(in srgb, var(--vmb-accent) 43%, var(--vmb-line));
+  border-color: color-mix(in srgb, var(--vmb-accent) 31%, var(--vmb-rim));
   background: var(--vmb-accent-soft);
+  box-shadow: inset 2px 0 var(--vmb-accent);
 }
 .vmb-art {
   display: grid;
@@ -249,8 +293,8 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   place-items: center;
   flex: none;
   overflow: hidden;
-  background: color-mix(in oklab, var(--vmb-accent) 38%, #263948);
-  color: #fff;
+  background: linear-gradient(150deg, #f7f4ff, var(--vmb-accent-fill));
+  color: var(--vmb-accent-on);
 }
 .vmb-art > img {
   position: absolute;
@@ -263,7 +307,7 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
 }
 .vmb-art.has-image > img { opacity: 1; }
 .vmb-art.has-image > svg { visibility: hidden; }
-.vmb-game-thumb { width: 38px; height: 49px; border-radius: 6px; }
+.vmb-game-thumb { width: 37px; height: 49px; border-radius: 7px; }
 .vmb-game-thumb svg { width: 14px; height: 14px; }
 .vmb-game-meta, .vmb-now-text { min-width: 0; display: grid; align-content: center; gap: 3px; }
 .vmb-game-name {
@@ -278,7 +322,8 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
 .vmb-game-sub { font-size: 11px; color: var(--vmb-dim); }
 .vmb-filter {
   padding: 11px 13px 12px;
-  border-top: 1px solid var(--vmb-line);
+  border-top: 1px solid var(--vmb-rim);
+  background: var(--vmb-soft);
 }
 .vmb-filter-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .vmb-filter-label { color: var(--vmb-ink); white-space: nowrap; font-weight: 600; }
@@ -297,10 +342,10 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
 .vmb-tracks-pane {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  gap: 13px;
+  gap: var(--vmb-gap);
   min-width: 0;
   min-height: 0;
-  container-type: inline-size;
+  container: vmb-tracks / inline-size;
 }
 .vmb-hero {
   position: relative;
@@ -308,45 +353,46 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   display: flex;
   min-width: 0;
   align-items: center;
-  padding: 18px 22px;
-  gap: 20px;
-  border: 1px solid #bd91be55;
+  padding: clamp(14px, 1.2vw, 22px) clamp(16px, 1.65vw, 28px);
+  gap: clamp(14px, 1.5vw, 24px);
+  border: 1px solid var(--vmb-rim);
   border-radius: var(--vmb-radius);
-  background: linear-gradient(118deg, #2a2038 14%, #493456 59%, #6c4b68 100%);
-  color: #fff5fd;
+  background: linear-gradient(118deg, #fff5fc 10%, #eef0ff 56%, #c3d6f4);
+  color: #252743;
   box-shadow: var(--vmb-shadow);
   overflow: hidden;
 }
 .vmb-hero-backdrop, .vmb-hero-scrim { pointer-events: none; position: absolute; z-index: -1; }
 .vmb-hero-backdrop {
   inset: 0 0 0 auto;
-  width: 70%;
+  width: 74%;
   height: 100%;
   object-fit: cover;
-  object-position: center 38%;
+  object-position: center 27%;
   opacity: 0;
+  mask-image: linear-gradient(90deg, transparent, #000 54%);
 }
-.vmb-hero.has-art .vmb-hero-backdrop { opacity: .65; }
+.vmb-hero.has-art .vmb-hero-backdrop { opacity: 1; }
 .vmb-hero-scrim {
   inset: 0;
   background:
-    linear-gradient(90deg, #2a2038 16%, #2e233d 36%, #34263caa 64%, #34263c22 100%),
-    linear-gradient(0deg, #22172fe0, transparent 77%);
+    linear-gradient(90deg, #faf0fc 0%, #f4effef2 22%, #eef0ffb3 39%, #e9edff0d 71%, transparent),
+    linear-gradient(0deg, #8aa5d62b, transparent 55%);
 }
 .vmb-hero-cover {
   width: 94px;
   height: 123px;
-  border-radius: 9px;
-  border: 1px solid #fae0f280;
-  box-shadow: 0 7px 22px #120c1bbe;
+  border-radius: 11px;
+  border: 1px solid #fffd;
+  box-shadow: 0 6px 17px #50477639;
 }
 .vmb-hero-cover img { object-position: center 35%; }
-.vmb-hero-info { min-width: 0; }
+.vmb-hero-info { min-width: 0; flex: 1; max-width: 36rem; }
 .vmb-hero-kicker {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: #f2c7e1;
+  color: #594878;
   font-size: 11px;
   font-weight: 650;
   letter-spacing: .14em;
@@ -355,12 +401,12 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   content: "";
   width: 13px;
   height: 1px;
-  background: #f2b3d4;
+  background: #8b70aa;
 }
 .vmb-album-title {
   margin: 4px 0 1px;
   font-weight: 700;
-  font-size: clamp(23px, 3vw, 37px);
+  font-size: clamp(23px, 2.4vw, 38px);
   line-height: 1.18;
   letter-spacing: .01em;
   overflow: hidden;
@@ -368,60 +414,54 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   white-space: nowrap;
 }
 .vmb-album-sub {
-  color: #f1deef;
-  font-size: 12px;
+  color: #4a4966;
+  font-size: 13px;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .vmb-album-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; }
-.vmb-hero .vmb-btn {
-  height: 30px;
-  background: #32263cd9;
-  color: #fff0fb;
-  border-color: #efcdef53;
-}
-.vmb-hero .vmb-btn.vmb-icon-btn { width: 32px; }
-.vmb-hero .vmb-btn-primary { background: var(--vmb-accent); color: var(--vmb-accent-on); border-color: transparent; }
-.vmb-hero .vmb-btn:hover:not(:disabled) { background: #4c3454; color: #fff0fb; }
-.vmb-hero .vmb-btn-primary:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--vmb-accent) 90%, var(--vmb-accent-on));
-  color: var(--vmb-accent-on);
-}
+.vmb-hero .vmb-btn { height: 33px; }
+.vmb-hero .vmb-btn.vmb-icon-btn { width: 33px; }
 
 .vmb-tracks-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 13px;
-  border-bottom: 1px solid var(--vmb-line);
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--vmb-rim);
+  background: var(--vmb-soft);
 }
-.vmb-tracks-top > .vmb-search { width: clamp(137px, 20vw, 232px); }
+.vmb-tracks-top > .vmb-search { width: clamp(150px, 29%, 320px); }
 .vmb-tabs {
   display: inline-flex;
   flex: none;
   gap: 2px;
   padding: 3px;
-  border-radius: 10px;
-  background: var(--vmb-field);
-  border: 1px solid var(--vmb-line);
+  border-radius: 999px;
+  background: var(--vmb-soft);
+  border: 1px solid var(--vmb-rim);
 }
 .vmb-page .vmb-tab {
   min-width: 0;
-  padding: 4px 9px;
-  border: 0;
-  border-radius: 7px;
+  padding: 4px 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
   background: transparent;
   color: var(--vmb-dim);
   font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
-.vmb-tab:hover { color: var(--vmb-ink); }
+.vmb-page .vmb-tab:hover {
+  background: var(--vmb-field);
+  color: var(--vmb-ink);
+}
 .vmb-page .vmb-tab.is-active {
   background: var(--vmb-accent-soft);
+  border-color: var(--vmb-rim);
   color: var(--vmb-accent);
   font-weight: 650;
 }
@@ -434,20 +474,23 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
 }
 .vmb-track-grid {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) minmax(65px, 21%) 49px 31px;
+  grid-template-columns: 36px minmax(0, 1fr) clamp(100px, 18%, 235px) 51px 34px;
   align-items: center;
-  gap: 9px;
-  padding-inline: 8px;
+  gap: clamp(7px, 1vw, 14px);
+  padding-inline: 10px;
+  border-inline: 1px solid transparent;
 }
-.vmb-track-heading, .vmb-tracks-scroll { scrollbar-gutter: stable; }
 .vmb-track-heading {
+  flex: none;
   overflow: hidden;
-  min-height: 30px;
-  margin-inline: 7px;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  min-height: 34px;
+  margin-inline: 10px;
   padding-block: 3px;
   border-bottom: 1px solid var(--vmb-line);
   color: var(--vmb-dim);
-  font-size: 11px;
+  font-size: 12px;
 }
 .vmb-track-column-title { display: flex; align-items: center; gap: 8px; }
 .vmb-track-count {
@@ -457,16 +500,20 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   padding: 0 6px;
   white-space: nowrap;
 }
-.vmb-tracks-scroll { padding: 0 7px 5px; }
+.vmb-tracks-scroll { padding: 4px 10px 7px; scrollbar-gutter: stable; }
 .vmb-track-row {
   min-height: 48px;
-  border-radius: 8px;
-  border-left: 2px solid transparent;
-  padding-left: 6px;
+  border-radius: 10px;
+  border-block: 1px solid transparent;
+  cursor: pointer;
 }
-.vmb-track-row:nth-child(even) { background: color-mix(in srgb, var(--vmb-soft) 44%, transparent); }
-.vmb-track-row:is(:hover, :focus-within) { background: var(--vmb-soft); }
-.vmb-track-row.is-playing { background: var(--vmb-accent-soft); border-color: var(--vmb-accent); }
+.vmb-track-row:nth-child(even) { background: #ffffff0e; }
+.vmb-track-row:is(:hover, :focus-within) { background: var(--vmb-field); border-color: var(--vmb-rim); }
+.vmb-track-row.is-playing {
+  background: var(--vmb-accent-soft);
+  border-color: var(--vmb-rim);
+  box-shadow: inset 2px 0 var(--vmb-accent);
+}
 .vmb-track-row.is-playing .vmb-track-title { color: var(--vmb-accent); }
 .vmb-col-index, .vmb-track-key { text-align: center; color: var(--vmb-dim); }
 .vmb-page .vmb-track-key {
@@ -489,11 +536,12 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
 }
 .vmb-track-key > * { grid-area: 1 / 1; }
 .vmb-track-row .vmb-row-play, .vmb-track-row .vmb-row-playing { visibility: hidden; }
-.vmb-track-row:hover .vmb-row-play, .vmb-track-row.is-playing:not(:hover) .vmb-row-playing {
+.vmb-track-row:is(:hover, :focus-within) .vmb-row-play,
+.vmb-track-row.is-playing:not(:hover, :focus-within) .vmb-row-playing {
   visibility: visible;
   color: var(--vmb-accent);
 }
-.vmb-track-row:is(:hover, .is-playing) .vmb-track-index { visibility: hidden; }
+.vmb-track-row:is(:hover, :focus-within, .is-playing) .vmb-track-index { visibility: hidden; }
 .vmb-track-row.is-loading .vmb-row-playing { opacity: .45; }
 .vmb-track-info {
   display: grid;
@@ -510,8 +558,8 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   white-space: nowrap;
 }
 .vmb-track-title { font-size: 14px; font-weight: 600; line-height: 1.35; }
-.vmb-track-sub { font-size: 11px; color: var(--vmb-dim); line-height: 1.2; }
-.vmb-track-source { font-size: 11px; color: var(--vmb-dim); }
+.vmb-track-sub { font-size: 12px; color: var(--vmb-dim); line-height: 1.22; }
+.vmb-track-source { font-size: 12px; color: var(--vmb-dim); }
 .vmb-col-time { text-align: right; font-variant-numeric: tabular-nums; }
 .vmb-track-row .vmb-col-time { font-size: 12px; color: var(--vmb-dim); }
 .vmb-edit { width: 30px; height: 30px; opacity: .65; }
@@ -533,48 +581,96 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
 
 .vmb-player-bar {
   display: grid;
-  grid-template-columns: minmax(155px, 1fr) minmax(215px, 1.55fr) minmax(100px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(188px, 1.45fr) minmax(0, 1fr);
+  grid-template-areas: "now transport tools";
+  min-width: 0;
   align-items: center;
-  gap: 15px;
-  border: 1px solid var(--vmb-line);
-  border-radius: var(--vmb-radius);
-  background: var(--vmb-surface);
-  box-shadow: var(--vmb-shadow);
-  padding: 9px var(--vmb-gutter);
+  gap: var(--vmb-gap);
+  padding: 9px clamp(12px, 1.55vw, 28px);
 }
-.vmb-now-info { min-width: 0; display: flex; align-items: center; gap: 10px; }
-.vmb-now-cover { width: 46px; height: 46px; border-radius: 9px; }
-.vmb-now-cover svg { width: 17px; height: 17px; }
-.vmb-now-text { gap: 1px; }
+.vmb-now-info { grid-area: now; min-width: 0; display: flex; align-items: center; gap: 11px; }
+.vmb-record {
+  display: block;
+  flex: none;
+  width: 55px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: 0 3px 10px #101f3c49;
+}
+.vmb-record-disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  border: 1px solid #e0edff91;
+  background:
+    repeating-radial-gradient(circle, #e8f0ff24 0 1px, transparent 1px 3px),
+    conic-gradient(from -40deg, #24314c, #63799d 17%, #2b3c5b 34%, #304160 64%, #7a8db0 83%, #24314c);
+}
+.vmb-record-label {
+  width: 76%;
+  height: 76%;
+  border-radius: 50%;
+  border: 1px solid #ffffff7d;
+}
+.vmb-record-label img { object-position: center 37%; }
+.vmb-record-label svg { width: 15px; height: 15px; }
+.vmb-record-disc:has(.has-image)::after {
+  content: "";
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #e7f0ffdb;
+  box-shadow: 0 0 0 1px #14264f88;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vmb-record-disc { animation: vmb-record-rotation 12s linear infinite paused; }
+  .vmb-player-bar.is-playing .vmb-record-disc { animation-play-state: running; }
+}
+@keyframes vmb-record-rotation { to { transform: rotate(1turn); } }
+.vmb-now-text { gap: 2px; }
 .vmb-now-label {
   color: var(--vmb-accent);
-  font-size: 10px;
-  letter-spacing: .08em;
+  font-size: 11px;
   font-weight: 650;
 }
-.vmb-now-title { font-size: 14px; font-weight: 650; }
-.vmb-now-sub { color: var(--vmb-dim); font-size: 11px; }
-.vmb-transport { min-width: 0; display: grid; gap: 4px; }
-.vmb-controls-btns { display: flex; align-items: center; justify-content: center; gap: 4px; }
-.vmb-play-main {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--vmb-accent);
-  color: var(--vmb-accent-on);
+.vmb-now-label:empty { display: none; }
+.vmb-now-title { font-size: 15px; font-weight: 650; }
+.vmb-now-sub { color: var(--vmb-dim); font-size: 12px; }
+.vmb-transport {
+  grid-area: transport;
+  justify-self: center;
+  width: min(100%, 565px);
+  min-width: 0;
+  display: grid;
+  gap: 3px;
 }
-.vmb-play-main:hover:not(:disabled) { background: var(--vmb-accent); color: var(--vmb-accent-on); filter: brightness(.94); }
+.vmb-controls-btns { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.vmb-play-main {
+  width: 44px;
+  height: 44px;
+}
 .vmb-progress-row {
   display: grid;
   grid-template-columns: 40px minmax(45px, 1fr) 40px;
   align-items: center;
-  gap: 7px;
-  font-size: 11px;
+  gap: 9px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--vmb-dim);
 }
 .vmb-progress-row > span:first-child { text-align: right; }
-.vmb-player-tools { display: flex; align-items: center; justify-content: flex-end; gap: 5px; min-width: 0; }
+.vmb-player-tools {
+  grid-area: tools;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  min-width: 0;
+}
 .vmb-page .vmb-range, .vmb-mini-bar .vmb-range {
   display: block;
   appearance: none;
@@ -588,26 +684,28 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   cursor: pointer;
 }
 .vmb-range::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 4px;
+  height: 5px;
+  border-radius: 999px;
   background: linear-gradient(to right, var(--vmb-accent) var(--vmb-value, 0%), var(--vmb-line) var(--vmb-value, 0%));
 }
 .vmb-range::-webkit-slider-thumb {
   appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: -4px;
+  width: 15px;
+  height: 15px;
+  margin-top: -5px;
   border-radius: 50%;
-  background: var(--vmb-accent);
+  background: #fbfdff;
+  border: 1px solid var(--vmb-accent);
+  box-shadow: 0 1px 4px #27496e45;
 }
 .vmb-range:disabled { opacity: .56; cursor: default; }
 .vmb-range:disabled::-webkit-slider-thumb { visibility: hidden; }
-.vmb-player-tools .vmb-vol-range { width: min(100%, 92px); }
+.vmb-player-tools .vmb-vol-range { width: min(100%, 112px); }
 .vmb-mini-bar {
   display: none;
   flex: none;
-  max-width: 80rem;
-  margin: 0 var(--vmb-gutter) 12px;
+  align-self: stretch;
+  margin: 0 var(--vmb-gutter) var(--vmb-gap);
 }
 .vmb-mini-bar.is-visible { display: grid; }
 
@@ -616,13 +714,13 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   margin: auto;
   padding: 18px;
   width: min(418px, calc(100vw - 40px));
-  border: 1px solid var(--vmb-line);
-  border-radius: 14px;
+  border: 1px solid var(--vmb-rim);
+  border-radius: var(--vmb-radius);
   color: var(--vmb-ink);
-  background: var(--popover, #f7f9fc);
+  background: #f2f7ff;
   box-shadow: var(--vmb-shadow);
 }
-.vmb-name-dialog::backdrop { background: #100d19a0; }
+.vmb-name-dialog::backdrop { background: #233b6755; backdrop-filter: blur(3px); }
 .vmb-name-form { display: grid; gap: 9px; }
 .vmb-name-form h2 { margin: 0; font-size: 17px; font-weight: 700; }
 .vmb-name-note { margin: 0; font-size: 12px; color: var(--vmb-dim); overflow-wrap: anywhere; }
@@ -638,7 +736,39 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
 .vmb-name-error:empty { display: none; }
 .vmb-name-actions { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 
-@container (max-width: 500px) {
+@media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(.vmb-game-item, .vmb-track-row, .vmb-btn, .vmb-icon-btn, .vmb-tab, .vmb-search, .vmb-duration-field) {
+    position: relative;
+    isolation: isolate;
+    transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+  }
+  .vmb-pointer-lit::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(circle 124px at var(--vmb-pointer-x) var(--vmb-pointer-y), var(--vmb-glow), transparent);
+    animation: vmb-pointer-in 140ms ease-out;
+  }
+  .vmb-pointer-lit:not(:hover)::before { visibility: hidden; }
+  .vmb-play-main { transition: transform 150ms ease, box-shadow 160ms ease; }
+  .vmb-play-main:hover:not(:disabled) { transform: scale(1.055); }
+  .vmb-play-main:active:not(:disabled) { transform: scale(.96); }
+  .vmb-range::-webkit-slider-thumb { transition: transform 130ms ease; }
+  .vmb-range:hover::-webkit-slider-thumb { transform: scale(1.2); }
+}
+@keyframes vmb-pointer-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .vmb-page, .vmb-mini-bar { --vmb-opacity: 100%; }
+  html.dark :is(.vmb-page, .vmb-mini-bar) { --vmb-tint: #304664; }
+}
+
+@container vmb-tracks (max-width: 510px) {
   .vmb-tracks-top { padding-inline: 9px; }
   .vmb-page .vmb-tab { padding-inline: 6px; }
   .vmb-tracks-top > .vmb-search { width: min(44%, 170px); }
@@ -646,17 +776,20 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   .vmb-col-src { display: none; }
   .vmb-hero { padding-inline: 14px; gap: 13px; }
 }
-@container (max-width: 355px) {
+@container vmb-tracks (max-width: 355px) {
   .vmb-tracks-top { flex-wrap: wrap; }
   .vmb-tracks-top > .vmb-search { width: 100%; }
   .vmb-hero-cover { width: 61px; height: 80px; }
   .vmb-hero .vmb-btn { padding-inline: 6px; }
 }
-@media (max-width: 800px) {
-  .vmb-body { grid-template-columns: 175px minmax(0, 1fr); gap: 10px; }
-  .vmb-player-bar { grid-template-columns: minmax(116px, 1fr) minmax(170px, 1.15fr) minmax(69px, .65fr); gap: 7px; }
-  .vmb-now-cover { width: 36px; height: 36px; }
-  .vmb-now-info { gap: 6px; }
+@media (max-width: 850px) {
+  .vmb-body { grid-template-columns: 176px minmax(0, 1fr); }
+  .vmb-player-bar { grid-template-columns: minmax(0, 1fr) minmax(166px, 1.1fr) minmax(0, 1fr); gap: 7px; }
+  .vmb-record { width: 40px; }
+  .vmb-now-info { gap: 7px; }
+  .vmb-mini-bar .vmb-player-tools { gap: 3px; }
+  .vmb-mini-bar .vmb-player-tools .vmb-icon-btn { width: 26px; }
+  .vmb-mini-bar .vmb-btn { padding-inline: 8px; }
 }
 @media (max-width: 640px) {
   .vmb-body { grid-template-columns: 143px minmax(0, 1fr); }
@@ -668,25 +801,53 @@ html.dark :is(.vmb-page, .vmb-mini-bar) { color-scheme: dark; }
   .vmb-game-item { gap: 5px; padding-inline: 4px; }
   .vmb-game-thumb { width: 28px; height: 36px; }
   .vmb-game-name { font-size: 12px; }
-  .vmb-now-cover { display: none; }
+  .vmb-player-bar {
+    grid-template: "now keys tools" auto "progress progress progress" auto / minmax(0, 1fr) auto minmax(0, 1fr);
+    row-gap: 3px;
+  }
+  .vmb-record { width: 32px; }
+  .vmb-transport { display: contents; }
+  .vmb-controls-btns { grid-area: keys; gap: 2px; }
+  .vmb-progress-row { grid-area: progress; }
+  .vmb-player-tools .vmb-icon-btn { width: 28px; }
+}
+@media (max-width: 520px) {
+  .vmb-mini-bar {
+    grid-template: "now tools" auto "keys keys" auto "progress progress" auto / minmax(0, 1fr) auto;
+  }
 }
 @media (max-height: 650px) {
-  .vmb-page { padding-block: 12px; gap: 10px; }
-  .vmb-tracks-pane { gap: 8px; }
+  .vmb-page, .vmb-mini-bar { --vmb-gap: 10px; }
+  .vmb-header { padding-block: 6px; }
   .vmb-hero { padding-block: 10px; }
   .vmb-hero-cover { width: 70px; height: 92px; }
   .vmb-album-title { font-size: clamp(20px, 2.4vw, 29px); }
   .vmb-album-actions { margin-top: 7px; }
   .vmb-player-bar { padding-block: 6px; }
+  .vmb-play-main { width: 37px; height: 37px; }
   .vmb-games-tools { padding-block: 9px 6px; gap: 6px; }
   .vmb-track-row { min-height: 43px; }
 }
 @media (max-height: 520px) {
-  .vmb-page { padding-block: 8px; gap: 8px; }
+  .vmb-page, .vmb-mini-bar { --vmb-gap: 8px; }
   .vmb-hero { padding-block: 7px; }
   .vmb-hero-cover { width: 54px; height: 71px; }
   .vmb-hero-kicker { display: none; }
   .vmb-album-title { font-size: 20px; }
   .vmb-hero .vmb-btn { height: 26px; }
   .vmb-tracks-top { padding-block: 5px; }
+}
+@media (max-height: 460px) {
+  .vmb-page, .vmb-mini-bar { --vmb-gap: 6px; }
+  .vmb-header, .vmb-player-bar { padding-block: 5px; }
+  .vmb-hero { padding-block: 5px; }
+  .vmb-hero-cover { width: 46px; height: 60px; }
+  .vmb-album-actions { margin-top: 4px; }
+  .vmb-tracks-top { padding-block: 3px; }
+  .vmb-tracks-top > .vmb-search { height: 29px; }
+  .vmb-track-heading { min-height: 26px; }
+  .vmb-games-tools { padding-block: 7px 4px; }
+  .vmb-filter { padding-block: 6px; }
+  .vmb-game-item { min-height: 52px; }
+  .vmb-game-thumb { width: 31px; height: 40px; }
 }

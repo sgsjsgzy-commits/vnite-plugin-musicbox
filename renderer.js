@@ -24,7 +24,7 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
   const icons = {
     music: 'M11 4v11.3a4.2 4.2 0 0 0-2-.5c-2.3 0-4 1.3-4 3s1.7 3 4 3 4-1.3 4-3V8l7-1.7v8a4.2 4.2 0 0 0-2-.5c-2.3 0-4 1.3-4 3s1.7 3 4 3 4-1.3 4-3V1L11 4Z',
     play: 'M8 5v14l11-7z', pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
-    prev: 'M6 6h2v12H6zm3.5 6l8.5-6V6z', next: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
+    prev: 'M6 6h2v12H6zM10 12l8-6v12z', next: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
     loopList: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z',
     loopOne: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z',
     shuffle: 'M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04z',
@@ -163,9 +163,8 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
   const scanAllBtn = button('vmb-btn vmb-btn-primary', '扫描曲库', 'refresh');
   header.append(heading, scanAllBtn);
 
-  const glassCard = ' bg-card/[calc(var(--glass-opacity)/2)]';
   const body = el('div', 'vmb-body');
-  const gamesPane = el('aside', 'vmb-games-pane' + glassCard);
+  const gamesPane = el('aside', 'vmb-games-pane');
   gamesPane.setAttribute('aria-label', '作品曲库');
   const gamesHeading = el('div', 'vmb-games-heading');
   const gamesCount = el('span', 'vmb-games-count');
@@ -225,7 +224,7 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
   heroInfo.append(el('span', 'vmb-hero-kicker', '游戏原声'), albumTitle, albumSub, albumActions);
   hero.append(heroBackdrop, el('div', 'vmb-hero-scrim'), heroArt.frame, heroInfo);
 
-  const panel = el('div', 'vmb-track-panel' + glassCard);
+  const panel = el('div', 'vmb-track-panel');
   const tracksTop = el('div', 'vmb-tracks-top');
   const tabsWrap = el('div', 'vmb-tabs');
   tabsWrap.setAttribute('role', 'group');
@@ -280,15 +279,21 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
   let editingTrack = null;
 
   function playerBar(isMini) {
-    const bar = el('div', 'vmb-player-bar' + glassCard + (isMini ? ' vmb-mini-bar' : ''));
+    const bar = el('section', 'vmb-player-bar' + (isMini ? ' vmb-mini-bar' : ''));
+    bar.setAttribute('aria-label', isMini ? '迷你播放控制' : '播放控制');
     const info = el('div', 'vmb-now-info');
-    const art = createArtwork('vmb-now-cover');
+    const record = el('span', 'vmb-record');
+    record.setAttribute('aria-hidden', 'true');
+    const disc = el('span', 'vmb-record-disc');
+    const art = createArtwork('vmb-record-label');
+    disc.append(art.frame);
+    record.append(disc);
     const textBox = el('div', 'vmb-now-text');
-    const nowLabel = el('div', 'vmb-now-label', '播放台');
+    const nowLabel = el('div', 'vmb-now-label');
     const nowTitle = el('div', 'vmb-now-title', '未选择曲目');
     const nowSub = el('div', 'vmb-now-sub');
     textBox.append(nowLabel, nowTitle, nowSub);
-    info.append(art.frame, textBox);
+    info.append(record, textBox);
 
     const transport = el('div', 'vmb-transport');
     const keys = el('div', 'vmb-controls-btns');
@@ -296,7 +301,7 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
     const prevBtn = iconButton('prev', '上一首');
     const playBtn = iconButton('play', '播放', 'vmb-icon-btn vmb-play-main');
     const nextBtn = iconButton('next', '下一首');
-    keys.append(modeBtn, prevBtn, playBtn, nextBtn);
+    keys.append(prevBtn, playBtn, nextBtn);
 
     const progress = el('div', 'vmb-progress-row');
     const curTime = el('span', '', '0:00');
@@ -318,7 +323,7 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
     vol.max = '1';
     vol.step = '0.01';
     vol.setAttribute('aria-label', '音量');
-    tools.append(muteBtn, vol);
+    tools.append(modeBtn, muteBtn, vol);
     if (isMini) {
       const expandBtn = button('vmb-btn', '音乐盒');
       labelButton(expandBtn, '返回音乐盒');
@@ -358,6 +363,46 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
   const bars = [fullBar, miniBar];
   page.append(header, body, fullBar.bar, nameDialog);
 
+  const pointerLight = window.matchMedia('(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)');
+  const pointerControls = '.vmb-game-item, .vmb-track-row, .vmb-btn, .vmb-icon-btn, .vmb-tab, .vmb-search, .vmb-duration-field';
+  let litControl = null;
+  let pointerFrame = 0;
+  let pointerX, pointerY;
+
+  function clearPointerLight() {
+    if (pointerFrame) cancelAnimationFrame(pointerFrame);
+    pointerFrame = 0;
+    litControl?.classList.remove('vmb-pointer-lit');
+    litControl = null;
+  }
+
+  function movePointerLight(event) {
+    if (event.pointerType !== 'mouse' || !pointerLight.matches) return;
+    const control = event.target.closest(pointerControls);
+    if (control !== litControl) {
+      clearPointerLight();
+      if (!control || control.matches(':disabled, :has(input:disabled)')) return;
+      litControl = control;
+    }
+    if (!litControl) return;
+    pointerX = event.clientX;
+    pointerY = event.clientY;
+    if (pointerFrame) return;
+    pointerFrame = requestAnimationFrame(() => {
+      pointerFrame = 0;
+      if (!litControl.isConnected) return;
+      const rect = litControl.getBoundingClientRect();
+      litControl.style.setProperty('--vmb-pointer-x', (pointerX - rect.left) + 'px');
+      litControl.style.setProperty('--vmb-pointer-y', (pointerY - rect.top) + 'px');
+      litControl.classList.add('vmb-pointer-lit');
+    });
+  }
+
+  for (const surface of [page, miniBar.bar]) {
+    surface.addEventListener('pointermove', movePointerLight, { passive: true });
+    surface.addEventListener('pointerleave', clearPointerLight);
+  }
+
   let displayTracks = [];
   const rowByTrack = new Map();
   let marker = null;
@@ -373,6 +418,7 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
 
   function leaveMusicBox() {
     if (!state.open) return;
+    clearPointerLight();
     if (document.activeElement === minDurInput) minDurInput.blur();
     if (nameDialog.open) nameDialog.close();
     state.open = false;
@@ -524,16 +570,17 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
       const details = [track.Artist, queryText(stem) !== queryText(title) ? stem : ''].filter(Boolean);
       info.append(name);
       if (details.length) info.append(el('span', 'vmb-track-sub', details.join(' · ')));
-      info.addEventListener('click', () => playTrack(game, track, displayTracks));
       start.tabIndex = -1;
       labelButton(start, '播放 ' + title);
-      start.addEventListener('click', () => playTrack(game, track, displayTracks));
       const source = el('span', 'vmb-col-src vmb-track-source', track.ArchiveName || track.Container || '本地音频');
       source.title = [track.Container, track.EntryPath || track.FileName].filter(Boolean).join(' · ');
       const time = el('span', 'vmb-col-time', track.DurationSeconds > 0 ? formatTime(track.DurationSeconds) : '—');
       const edit = iconButton('edit', '编辑曲名：' + title, 'vmb-icon-btn vmb-edit');
       edit.addEventListener('click', () => openNameDialog(track));
       row.append(start, info, source, time, edit);
+      row.addEventListener('click', (event) => {
+        if (!edit.contains(event.target)) playTrack(game, track, displayTracks);
+      });
       rowByTrack.set(track.Id, row);
       list.append(row);
     });
@@ -591,9 +638,11 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
       : state.playMode === 'shuffle' ? ['shuffle', '随机播放'] : ['loopList', '列表循环'];
     navLink.classList.toggle('is-playing', playing);
     miniBar.bar.classList.toggle('is-visible', state.showMiniPlayer && !state.open && Boolean(track));
+    const coverGameId = track ? state.playingGameId : state.selectedGameId;
     for (const bar of bars) {
-      setArtwork(bar.art, track ? state.playingGameId : '');
-      setText(bar.nowLabel, isLoading ? '正在载入' : (playing ? '正在播放' : (track ? '已暂停' : '播放台')));
+      setArtwork(bar.art, coverGameId);
+      bar.bar.classList.toggle('is-playing', playing && !isLoading);
+      setText(bar.nowLabel, isLoading ? '正在载入' : (playing ? '正在播放' : (track ? '已暂停' : '')));
       setTitle(bar.nowTitle, track ? trackTitle(track) : '未选择曲目');
       const subtitle = state.errorMsg || (track ? [track.Artist, playingGame?.name].filter(Boolean).join(' · ') : '选择一首曲目开始播放');
       setText(bar.nowSub, subtitle);
@@ -976,6 +1025,7 @@ async function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, pa
   let disposal;
   window[instanceKey] = () => disposal ??= (async () => {
     disposed = true;
+    clearPointerLight();
     mountObserver?.disconnect();
     offNavigate();
     offResolved();
