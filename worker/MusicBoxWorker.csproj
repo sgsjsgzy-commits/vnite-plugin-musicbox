@@ -4,8 +4,11 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Release packages do not include symbols or local build directories. -->
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="TagLibSharp" Version="2.3.0" />
     <Reference Include="MusicBox.Core"><HintPath>libs\MusicBox.Core.dll</HintPath></Reference>
     <Reference Include="NVorbis"><HintPath>libs\NVorbis.dll</HintPath></Reference>
     <Reference Include="NAudio.Core"><HintPath>libs\NAudio.Core.dll</HintPath></Reference>

@@ -30,7 +30,7 @@
 ### 安装方法
 
 1. **方式一：通过 `.vnpkg` 离线安装（推荐）**
-   - 前往 [Releases](https://github.com/sgsjsgzy-commits/vnite-plugin-musicbox/releases/latest) 下载 `vnite-plugin-musicbox-v1.1.0.vnpkg`
+   - 从 [Releases](https://github.com/sgsjsgzy-commits/vnite-plugin-musicbox/releases/latest) 或本地构建获取 `vnite-plugin-musicbox-v*.vnpkg`
    - 打开 **Vnite** → **设置** → **插件** → **从文件安装** → 选择 `.vnpkg` 文件并启用插件
 2. **方式二：Vnite 插件商店安装**
    - 仓库带 `vnite-plugin` 与 `common` 标签，可在 Vnite 插件商店检索并安装
@@ -41,22 +41,25 @@
 ### 日常使用流程
 
 1. 点击 Vnite **左侧边栏的音符图标** 打开「音乐盒 · Music Box」面板
-2. 首次使用点击右上角 **「扫描全部游戏」**（或在右侧选中单个游戏点击刷新扫描）；扫描索引按游戏保存在插件目录下 `cache/<gameId>.json`，下次打开秒加载
-3. 左侧支持按游戏名搜索和「仅显示已扫出音轨的游戏」筛选；右侧支持按分类（`BGM` / `全部` / `语音` / `音效`）或曲名搜索
-4. 点击曲目即可按需解包并通过本地 `http://127.0.0.1` Range 服务流式播放（支持顺序、列表循环、单曲循环、洗牌随机、系统媒体键 `MediaSession` 切歌，音频缓存默认上限 `512 MB`）
+2. 点击右上角 **「扫描曲库」**，或在作品封面下点击 **「重新扫描」**；扫描结果保存在插件目录的 `cache/<gameId>.json`
+3. 左侧可搜索作品，右侧可按分类、曲名或原文件编号查找音轨。点击一首歌开始播放，收起音乐盒后仍可通过迷你播放条控制
+4. 曲库优先显示手动保存的名称和已核实的游戏曲名，其次读取音频标签。内置《アマカノ3》《樱之诗》原版音乐鉴赏页等映射，已有缓存可直接显示；其他作品可重新扫描以读取音频标签
+5. 只有原文件编号时，可点曲目右侧的铅笔补名，或恢复自动名称。编辑只保存到插件设置
 
 ---
 
 ## 插件设置项说明
 
-在 **Vnite → 设置 → 插件 → 音乐盒 (Music Box)** 中可配置（`最低时长过滤` 也可直接在音乐盒左侧工具栏实时调节）：
+在 **Vnite → 设置 → 插件 → 音乐盒 (Music Box)** 中可配置，也可以在曲库左下角调节最低时长：
 
 | 配置项 ID | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `showMiniPlayer` | `true` | 在主界面底部显示常驻迷你播放控制条 |
 | `includeVoiceAndSe` | `false` | 是否收录语音（`koe`/`voice`/`pcm_`）与音效（`se`/`sfx`）；默认关闭以避免语音包刷屏 |
-| `enableMinDurationFilter` | `false` | 开启后仅将达到最低时长门槛的音频判定为 BGM；低于该时长的短音效/短旋律归类为音效（SE） |
-| `minDurationMinutes` | `1` | 最低音乐时长（分钟，支持小数如 `0.5` = 30 秒，范围 `0.1`–`60`） |
+| `enableMinDurationFilter` | `false` | 短音轨会归入「音效」，改回阈值或关掉开关可立即恢复显示 |
+| `minDurationMinutes` | `1` | 支持 `0`–`60` 分钟。输入后按 Enter 或点击别处保存；`0.5` 是 30 秒，`0` 不限 |
+
+如果旧版扫描时已经排除了短音轨，音乐盒会提示重新扫描一次。之后改时长无需重新扫描。
 
 ---
 
@@ -90,7 +93,7 @@
 
 ## 架构与修复亮点
 
-1. **语音与音效智能降噪 + 最低时长过滤**：扫描阶段默认过滤 `/koe/`、`/voice/`、`pcm_`、`vo_`、`sysvo` 与短音效；支持开启「最低音乐时长（分钟）」过滤开关，在插件面板与 Worker 扫描两端共同排除短于设定分钟数的曲目（并同步至 `potato-vn-musicbox v1.1.0` 的 AIFF / M4A / RPGMaker / Unity 时长探测能力）。
+1. **音轨分类与时长过滤**：Worker 缓存原始分类，用户设置的最低时长只影响音乐盒里的显示。扫描也会读取支持格式的曲名和艺人标签。
 2. **HTTP Range 流式输出**：由主进程按需拉起本地静态服务器，仅提供 `/cover`（从 `GameDB` 读取封面）与 `/stream`（支持 `206 Partial Content` 拖拽进度跳转）。
 3. **严格资源回收与滚动零干扰**：音频缓存限制在系统临时目录 `512 MB`（超限按时间淘汰至 75%）；侧栏按钮挂载后立刻断开 `MutationObserver`，不拖慢主界面海报墙滑动；停用插件时完整清理 IPC、事件与 HTTP 服务。
 
@@ -104,3 +107,7 @@
 cd worker
 dotnet build MusicBoxWorker.csproj -c Release
 ```
+
+音频标签由 TagLibSharp 2.3.0 读取（[对应源码](https://github.com/mono/taglib-sharp/tree/TaglibSharp-2.3.0.0)，[LGPL 2.1](licenses/TagLibSharp-LGPL-2.1.txt)）。
+
+在仓库根目录运行 PowerShell 命令 `.\tools\package.ps1`，可重新编译并生成当前版本的离线安装包。

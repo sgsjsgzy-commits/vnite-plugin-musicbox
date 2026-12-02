@@ -8,6 +8,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const { id: pluginId } = require('./manifest.json');
+const { parseMinMinutes } = require('./preferences.cjs');
+const { withKnownTitles } = require('./track-titles.cjs');
 
 const CHANNELS = {
   STATE: 'vnite-musicbox:get-state',
@@ -15,6 +17,7 @@ const CHANNELS = {
   SCAN_ALL: 'vnite-musicbox:scan-all',
   PREPARE_TRACK: 'vnite-musicbox:prepare-track',
   SAVE_PREFS: 'vnite-musicbox:save-prefs',
+  SET_TRACK_TITLE: 'vnite-musicbox:set-track-title',
   OPEN_FOLDER: 'vnite-musicbox:open-folder',
   PROGRESS: 'vnite-musicbox:scan-progress'
 };
@@ -76,20 +79,12 @@ function readGameScanCache(gameId) {
   }
 }
 
-function clampMinMinutes(val) {
-  const n = Number(val);
-  if (!Number.isFinite(n)) return 1;
-  return Math.min(60, Math.max(0.1, Math.round(n * 100) / 100));
-}
-
-async function scanSingleGame(gameName, gameDir, gameId, includeVoice, minMinutes) {
+async function scanSingleGame(gameName, gameDir, gameId, includeVoice) {
   mkdirSync(SCAN_CACHE_DIR, { recursive: true });
   const outFile = path.join(SCAN_CACHE_DIR, `${gameId}.json`);
   const args = ['scan', gameName || 'Game', gameDir, outFile];
   if (includeVoice) args.push('--include-voice');
-  if (typeof minMinutes === 'number' && Number.isFinite(minMinutes) && minMinutes > 0) {
-    args.push('--min-minutes', String(minMinutes));
-  }
+  // Keep the base categories in the cache. The renderer can then apply and undo any cutoff.
   await runWorker(args);
   return readGameScanCache(gameId);
 }
@@ -130,7 +125,10 @@ async function activate(api) {
           return;
         }
         try {
-          const buf = await api.GameDB.getGameImage(gameId, 'cover', 'buffer');
+          const background = reqUrl.searchParams.get('variant') === 'wide'
+            ? await api.GameDB.getGameImage(gameId, 'background', 'buffer').catch(() => null)
+            : null;
+          const buf = background?.length ? background : await api.GameDB.getGameImage(gameId, 'cover', 'buffer');
           if (buf && buf.length) {
             res.writeHead(200, {
               'Content-Type': 'image/webp',
@@ -204,9 +202,20 @@ async function activate(api) {
     instanceKey: INSTANCE_KEY,
     pluginId,
     baseUrl
-  })})`;
+  })}, ${parseMinMinutes.toString()})`;
 
   const windows = new Map();
+  const pendingScans = new Map();
+  let titleUpdates = Promise.resolve();
+
+  function scanGame(id, name, rootDir, includeVoice) {
+    if (!pendingScans.has(id)) {
+      const job = scanSingleGame(name, rootDir, id, includeVoice)
+        .finally(() => pendingScans.delete(id));
+      pendingScans.set(id, job);
+    }
+    return pendingScans.get(id);
+  }
 
   function isRenderer(rawUrl) {
     try {
@@ -244,7 +253,7 @@ async function activate(api) {
       const local = localsDoc?.[id];
       const rootDir = getGameRootDir(local);
       const cached = readGameScanCache(id);
-      const tracks = Array.isArray(cached?.Tracks) ? cached.Tracks : [];
+      const tracks = withKnownTitles([doc.metadata.name, doc.metadata.originalName, cached?.GameName], cached?.Tracks);
       games.push({
         id,
         name: doc.metadata.name,
@@ -252,6 +261,7 @@ async function activate(api) {
         rootDir,
         hasLocalDir: Boolean(rootDir && existsSync(rootDir)),
         scannedAt: cached?.ScannedAt || '',
+        legacyCutoff: cached?.MinMusicMinutes > 0,
         tracks
       });
     }
@@ -262,7 +272,8 @@ async function activate(api) {
         showMiniPlayer: prefs?.showMiniPlayer ?? true,
         includeVoiceAndSe: prefs?.includeVoiceAndSe ?? false,
         enableMinDurationFilter: Boolean(prefs?.enableMinDurationFilter ?? false),
-        minDurationMinutes: clampMinMinutes(prefs?.minDurationMinutes ?? 1),
+        minDurationMinutes: parseMinMinutes(prefs?.minDurationMinutes) ?? 1,
+        trackTitles: prefs?.trackTitles && typeof prefs.trackTitles === 'object' ? prefs.trackTitles : {},
         volume: typeof prefs?.volume === 'number' ? prefs.volume : 0.75,
         playMode: prefs?.playMode || 'list',
         lastGameId: prefs?.lastGameId || '',
@@ -309,15 +320,16 @@ async function activate(api) {
     if (!rootDir || !existsSync(rootDir)) {
       throw new Error('该游戏本地目录不存在，无法扫描。');
     }
-    const minMinutes = prefs?.enableMinDurationFilter ? clampMinMinutes(prefs?.minDurationMinutes ?? 1) : 0;
-    const result = await scanSingleGame(
+    const result = await scanGame(
+      gameId,
       doc?.metadata?.name || gameId,
       rootDir,
-      gameId,
-      Boolean(prefs?.includeVoiceAndSe),
-      minMinutes
+      Boolean(prefs?.includeVoiceAndSe)
     );
-    return result;
+    return {
+      ...result,
+      Tracks: withKnownTitles([doc?.metadata?.name, doc?.metadata?.originalName], result?.Tracks)
+    };
   });
 
   ipcMain.handle(CHANNELS.SCAN_ALL, async (event) => {
@@ -331,7 +343,6 @@ async function activate(api) {
         api.PluginDB.getValue('#all', {})
       ]);
       const includeVoice = Boolean(prefs?.includeVoiceAndSe);
-      const minMinutes = prefs?.enableMinDurationFilter ? clampMinMinutes(prefs?.minDurationMinutes ?? 1) : 0;
       const targets = Object.entries(gamesDoc || {})
         .filter(([id, doc]) => doc && !id.startsWith('_') && !doc._deleted && doc.metadata?.name)
         .map(([id, doc]) => ({ id, name: doc.metadata.name, rootDir: getGameRootDir(localsDoc?.[id]) }))
@@ -344,7 +355,7 @@ async function activate(api) {
         while (cursor < targets.length) {
           const item = targets[cursor++];
           try {
-            await scanSingleGame(item.name, item.rootDir, item.id, includeVoice, minMinutes);
+            await scanGame(item.id, item.name, item.rootDir, includeVoice);
           } catch (err) {
             console.warn(`[MusicBox] Scan failed for ${item.name}:`, err.message);
           }
@@ -353,7 +364,7 @@ async function activate(api) {
         }
       });
       await Promise.all(workers);
-      return await buildLibrarySnapshot();
+      return { ...(await buildLibrarySnapshot()), isScanningAll: false };
     } finally {
       isScanningAll = false;
       broadcastProgress({ done: 0, total: 0, current: '' });
@@ -393,9 +404,24 @@ async function activate(api) {
       } else if (k === 'enableMinDurationFilter') {
         await api.PluginDB.setValue(k, Boolean(v));
       } else if (k === 'minDurationMinutes') {
-        await api.PluginDB.setValue(k, clampMinMinutes(v));
+        const minutes = parseMinMinutes(v);
+        if (minutes !== null) await api.PluginDB.setValue(k, String(minutes));
       }
     }
+  });
+
+  ipcMain.handle(CHANNELS.SET_TRACK_TITLE, async (event, id, title) => {
+    checkSender(event);
+    if (typeof id !== 'string' || !/^[a-f0-9]{20}$/.test(id) || typeof title !== 'string') return;
+    const name = title.trim().replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 180);
+    const update = titleUpdates.then(async () => {
+      const titles = { ...(await api.PluginDB.getValue('trackTitles', {})) };
+      if (name) titles[id] = name;
+      else delete titles[id];
+      await api.PluginDB.setValue('trackTitles', titles);
+    });
+    titleUpdates = update.catch(() => {});
+    await update;
   });
 
   ipcMain.handle(CHANNELS.OPEN_FOLDER, async (event, dirPath) => {

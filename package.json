@@ -2,7 +2,7 @@
   "id": "vnite-plugin-musicbox",
   "name": "音乐盒 (Music Box)",
   "description": "从 PotatoVN 音乐盒移植并增强的 Vnite 本地游戏 BGM/音频提取与播放器：支持 Artemis(.pfs)、Siglus(.ovk/.nwa)、RPGMaker(.rpgmvo/.ogg_/.m4a_)、Unity(.resource/.resS)、CatSystem2(.int)、KiriKiri(.xp3)、BGI、QLIE、YPF、Ren'Py(.rpa) 等 20+ 归档/音频格式，修复语音刷屏与句柄泄漏并支持全格式转码播放。",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "sgsjsgzy-commits",
   "license": "MIT",
   "homepage": "https://github.com/sgsjsgzy-commits/vnite-plugin-musicbox",
@@ -51,7 +51,7 @@
     {
       "id": "enableMinDurationFilter",
       "title": "启用最低时长过滤",
-      "description": "开启后仅将达到指定最低时长的音频判定为 BGM；低于该时长的短音频/短音效将被归类为音效（SE）。",
+      "description": "低于设定时长的曲目会归入「音效」。修改阈值会立即更新显示，无需重新扫描。",
       "type": "boolean",
       "default": false,
       "controlOptions": {
@@ -61,14 +61,13 @@
     {
       "id": "minDurationMinutes",
       "title": "最低音乐时长（分钟）",
-      "description": "启用最低时长过滤后，仅将时长不少于该分钟数的音轨视为音乐（支持小数，例如 0.5 表示 30 秒，默认 1 分钟）。",
-      "type": "number",
-      "default": 1,
+      "description": "可填 0–60。0 不限时长；0.5 表示 30 秒。也可在音乐盒里修改。",
+      "type": "string",
+      "default": "1",
       "controlOptions": {
         "controlType": "input",
-        "min": 0.1,
-        "max": 60,
-        "step": 0.5
+        "inputType": "text",
+        "placeholder": "例如 0.5"
       }
     }
   ]

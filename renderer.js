@@ -1,261 +1,327 @@
-function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }) {
+function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }, parseMinMinutes) {
   window[instanceKey]?.();
   const ipc = window.electron?.ipcRenderer;
   if (!ipc) return;
 
-  const styleEl = document.createElement('style');
-  styleEl.id = 'vmb-styles';
-  styleEl.textContent = styles;
-  document.head.append(styleEl);
-
-  const audio = new Audio();
-  audio.preload = 'auto';
-
   const state = {
-    open: false,
-    games: [],
-    selectedGameId: '',
-    playingGameId: '',
-    playingTrack: null,
-    playlist: [],
-    kindFilter: '0',
-    gameQuery: '',
-    trackQuery: '',
-    onlyWithMusic: true,
-    showMiniPlayer: true,
-    includeVoiceAndSe: false,
-    enableMinDurationFilter: false,
-    minDurationMinutes: 1,
-    volume: 0.75,
-    playMode: 'list', // 'list' | 'single' | 'shuffle'
-    scanningGameId: '',
-    scanProgress: null,
-    loadingTrackId: '',
-    errorMsg: ''
+    open: false, ready: false, games: [], selectedGameId: '', playingGameId: '',
+    playingTrack: null, playlist: [], kind: '0', gameQuery: '', trackQuery: '',
+    onlyWithMusic: true, showMiniPlayer: true, includeVoiceAndSe: false,
+    enableMinDurationFilter: false, minDurationMinutes: 1, trackTitles: {},
+    volume: 0.75, playMode: 'list', scanningGameId: '', scanningAll: false,
+    scanProgress: null, loadingTrackId: '', errorMsg: '', scanError: ''
   };
+  const audio = new Audio();
+  audio.preload = 'metadata';
   audio.volume = state.volume;
+
+  const icons = {
+    music: 'M11 4v11.3a4.2 4.2 0 0 0-2-.5c-2.3 0-4 1.3-4 3s1.7 3 4 3 4-1.3 4-3V8l7-1.7v8a4.2 4.2 0 0 0-2-.5c-2.3 0-4 1.3-4 3s1.7 3 4 3 4-1.3 4-3V1L11 4Z',
+    play: 'M8 5v14l11-7z', pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
+    prev: 'M6 6h2v12H6zm3.5 6l8.5-6V6z', next: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
+    loopList: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z',
+    loopOne: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z',
+    shuffle: 'M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04z',
+    volume: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z',
+    mute: 'M3 9v6h4l5 5V4L7 9H3Zm12.3-.3L18 11.4l2.7-2.7 1.3 1.3-2.7 2.7 2.7 2.7-1.3 1.3-2.7-2.7-2.7 2.7-1.3-1.3 2.7-2.7-2.7-2.7z',
+    close: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+    refresh: 'M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z',
+    folder: 'M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2Zm10 14H4V8h16z',
+    search: 'M10 3a7 7 0 1 0 4.17 12.62l4.6 4.6 1.45-1.45-4.6-4.6A7 7 0 0 0 10 3Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z',
+    edit: 'M16.6 3.4a2 2 0 0 1 2.8 0l1.2 1.2a2 2 0 0 1 0 2.8L9 19l-6 2 2-6L16.6 3.4ZM8 17.3l9.4-9.4-1.3-1.3-9.4 9.4-.7 2z',
+    equalizer: 'M4 10h3v9H4zm6.5-6h3v15h-3zM17 7h3v12h-3z',
+    albums: 'M3 5h3v14H3zm6 0h3v14H9zm5.3 1.1 3.1-1.1 4.6 13-3.1 1.1z'
+  };
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = String(text);
+    if (text != null) node.textContent = text;
     return node;
   }
 
-  function svgIcon(pathD, size = 18) {
+  function icon(name, size = 18) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', String(size));
-    svg.setAttribute('height', String(size));
+    svg.setAttribute('width', size);
+    svg.setAttribute('height', size);
     svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('aria-hidden', 'true');
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', pathD);
-    svg.appendChild(path);
+    path.setAttribute('d', icons[name]);
+    svg.append(path);
     return svg;
   }
 
-  const ICONS = {
-    music: 'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z',
-    play: 'M8 5v14l11-7z',
-    pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
-    prev: 'M6 6h2v12H6zm3.5 6l8.5 6V6z',
-    next: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
-    loopList: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z',
-    loopOne: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z',
-    shuffle: 'M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z',
-    volume: 'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z',
-    mute: 'M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z',
-    close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
-    refresh: 'M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z'
-  };
+  function labelButton(btn, text) {
+    btn.title = text;
+    btn.setAttribute('aria-label', text);
+  }
 
-  function fmtTime(sec) {
-    if (!Number.isFinite(sec) || sec <= 0) return '0:00';
-    const s = Math.floor(sec);
-    const m = Math.floor(s / 60);
-    const r = s % 60;
-    return `${m}:${String(r).padStart(2, '0')}`;
+  function setButtonIcon(btn, name, size = 18) {
+    if (btn.dataset.icon !== name) {
+      btn.dataset.icon = name;
+      btn.replaceChildren(icon(name, size));
+    }
+  }
+
+  function button(className, text, iconName) {
+    const btn = el('button', className);
+    btn.type = 'button';
+    if (iconName) btn.append(icon(iconName, 16));
+    if (text) btn.append(el('span', '', text));
+    return btn;
+  }
+
+  function iconButton(name, label, className = 'vmb-icon-btn') {
+    const btn = button(className);
+    labelButton(btn, label);
+    setButtonIcon(btn, name);
+    return btn;
+  }
+
+  function setText(node, text) {
+    const s = String(text ?? '');
+    if (node.textContent !== s) node.textContent = s;
+  }
+
+  function setTitle(node, title) {
+    setText(node, title);
+    node.title = title || '';
+    if (/[\u3040-\u30ff]/.test(title || '')) node.lang = 'ja';
+    else node.removeAttribute('lang');
+  }
+
+  function formatTime(seconds) {
+    const s = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+    return String(Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0');
   }
 
   function coverUrl(gameId) {
-    return gameId ? `${baseUrl}/cover?gameId=${encodeURIComponent(gameId)}` : '';
+    return baseUrl + '/cover?gameId=' + encodeURIComponent(gameId);
   }
 
-  // Build Sidebar Button
-  const navBtn = el('button', 'vmb-nav-btn');
-  navBtn.type = 'button';
-  navBtn.title = '音乐盒 (Music Box)';
-  navBtn.setAttribute('aria-label', '音乐盒');
-  navBtn.appendChild(svgIcon(ICONS.music, 20));
-  navBtn.addEventListener('click', () => {
-    setOverlayOpen(!state.open);
-  });
+  function createArtwork(className, lazy = false) {
+    const frame = el('span', 'vmb-art ' + className);
+    const img = el('img');
+    img.alt = '';
+    img.decoding = 'async';
+    if (lazy) img.loading = 'lazy';
+    img.addEventListener('load', () => frame.classList.add('has-image'));
+    img.addEventListener('error', () => frame.classList.remove('has-image'));
+    frame.append(icon('music', 22), img);
+    return { frame, img, id: '' };
+  }
 
-  // Build Overlay
+  function setArtwork(art, gameId) {
+    if (art.id === gameId) return;
+    art.id = gameId;
+    art.frame.classList.remove('has-image');
+    if (gameId) art.img.src = coverUrl(gameId);
+    else art.img.removeAttribute('src');
+  }
+
+  function searchBox(label, hint) {
+    const field = el('label', 'vmb-search');
+    const input = el('input', 'vmb-input');
+    input.type = 'search';
+    input.placeholder = hint;
+    input.setAttribute('aria-label', label);
+    field.append(icon('search', 16), input);
+    return { field, input };
+  }
+
+  const styleEl = el('style');
+  styleEl.id = 'vmb-styles';
+  styleEl.textContent = styles;
+  document.head.append(styleEl);
+
+  const navBtn = iconButton('music', '音乐盒', 'vmb-nav-btn');
+  navBtn.setAttribute('aria-controls', 'vmb-overlay');
+  navBtn.setAttribute('aria-expanded', 'false');
+  navBtn.addEventListener('click', () => setOverlayOpen(!state.open));
+
   const overlay = el('section', 'vmb-overlay');
+  overlay.id = 'vmb-overlay';
   overlay.setAttribute('aria-label', '音乐盒');
-
-  const header = el('div', 'vmb-header');
-  const hLeft = el('div', 'vmb-header-left');
-  const hTitle = el('h2', 'vmb-title', '音乐盒 · Music Box');
-  const statsBadge = el('span', 'vmb-badge', '0 首 BGM');
-  hLeft.append(hTitle, statsBadge);
-
-  const hActions = el('div', 'vmb-header-actions');
-  const scanAllBtn = el('button', 'vmb-btn vmb-btn-primary', '扫描全部游戏');
-  scanAllBtn.type = 'button';
-  const closeBtn = el('button', 'vmb-btn', '收起');
-  closeBtn.type = 'button';
-  hActions.append(scanAllBtn, closeBtn);
-  header.append(hLeft, hActions);
+  const header = el('header', 'vmb-header');
+  const brand = el('div', 'vmb-brand');
+  const emblem = el('span', 'vmb-emblem');
+  emblem.append(icon('music', 19));
+  const brandText = el('div', 'vmb-brand-text');
+  brandText.append(el('h1', 'vmb-title', '音乐盒'), el('span', 'vmb-overline', 'VISUAL NOVEL SOUND ROOM'));
+  brand.append(emblem, brandText);
+  const headerTools = el('div', 'vmb-header-tools');
+  const statsBadge = el('span', 'vmb-stats', '正在载入曲库…');
+  statsBadge.setAttribute('role', 'status');
+  const scanAllBtn = button('vmb-btn', '扫描曲库', 'refresh');
+  const closeBtn = iconButton('close', '收起音乐盒');
+  headerTools.append(statsBadge, scanAllBtn, closeBtn);
+  header.append(brand, headerTools);
 
   const body = el('div', 'vmb-body');
-
-  // Left: Games list
   const gamesPane = el('aside', 'vmb-games-pane');
-  const gamesToolbar = el('div', 'vmb-pane-toolbar');
-  const gameSearch = el('input', 'vmb-input');
-  gameSearch.placeholder = '搜索游戏...';
-  const filterRow = el('label', 'vmb-check-row');
-  const onlyMusicCb = document.createElement('input');
+  gamesPane.setAttribute('aria-label', '作品曲库');
+  const gamesHeading = el('div', 'vmb-games-heading');
+  const gamesCount = el('span', 'vmb-games-count');
+  gamesHeading.append(icon('albums', 17), el('h2', '', '作品曲库'), gamesCount);
+  const gameSearch = searchBox('搜索作品', '搜索作品');
+  const onlyMusicCb = el('input');
   onlyMusicCb.type = 'checkbox';
   onlyMusicCb.checked = true;
-  filterRow.append(onlyMusicCb, document.createTextNode('仅显示已扫出音轨的游戏'));
-
-  const minDurRow = el('div', 'vmb-min-dur-row');
-  const minDurLabel = el('label', 'vmb-check-row');
-  const minDurCb = document.createElement('input');
-  minDurCb.type = 'checkbox';
-  minDurLabel.append(minDurCb, document.createTextNode('最低时长过滤'));
-  const minDurCtrl = el('div', 'vmb-min-dur-ctrl');
-  const minDurInput = document.createElement('input');
-  minDurInput.type = 'number';
-  minDurInput.className = 'vmb-min-input';
-  minDurInput.min = '0.1';
-  minDurInput.max = '60';
-  minDurInput.step = '0.5';
-  minDurInput.value = String(state.minDurationMinutes);
-  minDurInput.disabled = !state.enableMinDurationFilter;
-  minDurCtrl.append(minDurInput, el('span', '', '分钟'));
-  minDurRow.append(minDurLabel, minDurCtrl);
-
-  gamesToolbar.append(gameSearch, filterRow, minDurRow);
+  const onlyMusicLabel = el('label', 'vmb-check');
+  onlyMusicLabel.append(onlyMusicCb, el('span', '', '只看有曲目的作品'));
+  const gamesTools = el('div', 'vmb-games-tools');
+  gamesTools.append(gamesHeading, gameSearch.field, onlyMusicLabel);
   const gamesList = el('div', 'vmb-games-list');
-  gamesPane.append(gamesToolbar, gamesList);
 
-  // Right: Tracks pane
-  const tracksPane = el('div', 'vmb-tracks-pane');
+  const filter = el('div', 'vmb-filter');
+  const minDurCb = el('input');
+  minDurCb.type = 'checkbox';
+  const minDurLabel = el('label', 'vmb-check vmb-filter-label');
+  minDurLabel.append(minDurCb, el('span', '', '最低时长'));
+  const minDurInput = el('input', 'vmb-duration-input');
+  minDurInput.id = 'vmb-min-duration';
+  minDurInput.type = 'text';
+  minDurInput.inputMode = 'decimal';
+  minDurInput.maxLength = 10;
+  minDurInput.autocomplete = 'off';
+  minDurInput.spellcheck = false;
+  minDurInput.value = '1';
+  minDurInput.disabled = true;
+  minDurInput.setAttribute('aria-label', '最低时长（分钟）');
+  minDurInput.setAttribute('aria-describedby', 'vmb-duration-hint');
+  const durationField = el('div', 'vmb-duration-field');
+  durationField.append(minDurInput, el('span', 'vmb-duration-unit', '分钟'));
+  const filterRow = el('div', 'vmb-filter-row');
+  filterRow.append(minDurLabel, durationField);
+  const durationHint = el('div', 'vmb-duration-hint', '0 不限 · 0.5 分钟 = 30 秒');
+  durationHint.id = 'vmb-duration-hint';
+  durationHint.setAttribute('aria-live', 'polite');
+  filter.append(filterRow, durationHint);
+  gamesPane.append(gamesTools, gamesList, filter);
+
+  const main = el('main', 'vmb-tracks-pane');
+  const hero = el('div', 'vmb-hero');
+  const heroBackdrop = el('img', 'vmb-hero-backdrop');
+  heroBackdrop.alt = '';
+  heroBackdrop.decoding = 'async';
+  heroBackdrop.addEventListener('load', () => hero.classList.add('has-art'));
+  heroBackdrop.addEventListener('error', () => hero.classList.remove('has-art'));
+  const heroArt = createArtwork('vmb-hero-cover');
+  const heroInfo = el('div', 'vmb-hero-info');
+  const albumTitle = el('h2', 'vmb-album-title', '选一部作品');
+  const albumSub = el('div', 'vmb-album-sub');
+  const albumActions = el('div', 'vmb-album-actions');
+  const playAlbum = button('vmb-btn vmb-btn-primary', '播放', 'play');
+  const rescanBtn = button('vmb-btn', '重新扫描', 'refresh');
+  const openDirBtn = iconButton('folder', '打开游戏目录', 'vmb-btn vmb-icon-btn');
+  albumActions.append(playAlbum, rescanBtn, openDirBtn);
+  heroInfo.append(el('span', 'vmb-hero-kicker', '游戏原声'), albumTitle, albumSub, albumActions);
+  hero.append(heroBackdrop, el('div', 'vmb-hero-scrim'), heroArt.frame, heroInfo);
+
+  const panel = el('div', 'vmb-track-panel');
   const tracksTop = el('div', 'vmb-tracks-top');
-  const selectedGameTitle = el('div', '');
-  selectedGameTitle.style.cssText = 'font-size:15px;font-weight:700;min-width:140px;';
   const tabsWrap = el('div', 'vmb-tabs');
-  const kindTabs = [
-    { id: '0', label: 'BGM' },
-    { id: 'all', label: '全部' },
-    { id: '1', label: '语音' },
-    { id: '2', label: '音效' }
-  ];
+  tabsWrap.setAttribute('role', 'group');
+  tabsWrap.setAttribute('aria-label', '曲目分类');
   const tabBtns = new Map();
-  for (const t of kindTabs) {
-    const b = el('button', 'vmb-tab', t.label);
-    b.type = 'button';
-    b.addEventListener('click', () => {
-      state.kindFilter = t.id;
-      renderTracks();
+  for (const [id, label] of [['0', '背景音乐'], ['all', '全部'], ['1', '语音'], ['2', '音效']]) {
+    const tab = button('vmb-tab', label);
+    tab.addEventListener('click', () => {
+      if (state.kind === id) return;
+      state.kind = id;
+      renderTracks(true);
+      renderBars();
     });
-    tabBtns.set(t.id, b);
-    tabsWrap.appendChild(b);
+    tabBtns.set(id, tab);
+    tabsWrap.append(tab);
   }
-
-  const rightTools = el('div', '');
-  rightTools.style.cssText = 'display:flex;align-items:center;gap:8px;';
-  const trackSearch = el('input', 'vmb-input');
-  trackSearch.placeholder = '筛选曲目...';
-  trackSearch.style.width = '160px';
-  const rescanBtn = el('button', 'vmb-btn', '重新扫描');
-  rescanBtn.type = 'button';
-  const openDirBtn = el('button', 'vmb-btn', '打开目录');
-  openDirBtn.type = 'button';
-  rightTools.append(trackSearch, rescanBtn, openDirBtn);
-  tracksTop.append(selectedGameTitle, tabsWrap, rightTools);
-
+  const trackSearch = searchBox('搜索曲目', '搜索曲名或编号');
+  tracksTop.append(tabsWrap, trackSearch.field);
+  const trackHeading = el('div', 'vmb-track-heading vmb-track-grid');
+  const trackCount = el('span', 'vmb-track-count');
+  const trackHeadingTitle = el('span', 'vmb-track-column-title');
+  trackHeadingTitle.append(el('span', '', '曲目'), trackCount);
+  trackHeading.append(el('span', 'vmb-col-index', '#'), trackHeadingTitle,
+    el('span', 'vmb-col-src', '来源'), el('span', 'vmb-col-time', '时长'), el('span'));
+  const scanNotice = el('div', 'vmb-notice');
+  scanNotice.setAttribute('role', 'status');
+  scanNotice.hidden = true;
   const tracksScroll = el('div', 'vmb-tracks-scroll');
-  tracksPane.append(tracksTop, tracksScroll);
-  body.append(gamesPane, tracksPane);
+  panel.append(tracksTop, scanNotice, trackHeading, tracksScroll);
+  main.append(hero, panel);
+  body.append(gamesPane, main);
 
-  function createPlayerBar(isMini) {
-    const bar = el('div', isMini ? 'vmb-player-bar vmb-mini-bar' : 'vmb-player-bar');
-    const nowInfo = el('div', 'vmb-now-info');
-    const cover = el('img', 'vmb-now-cover');
-    cover.alt = '';
-    cover.addEventListener('click', () => setOverlayOpen(true));
-    const nowText = el('div', 'vmb-now-text');
+  const nameDialog = el('dialog', 'vmb-name-dialog');
+  const nameForm = el('form', 'vmb-name-form');
+  const nameHeading = el('h2', '', '编辑曲名');
+  nameHeading.id = 'vmb-name-title';
+  nameDialog.setAttribute('aria-labelledby', nameHeading.id);
+  const nameNote = el('p', 'vmb-name-note');
+  const nameInput = el('input', 'vmb-input');
+  nameInput.setAttribute('aria-label', '曲名');
+  nameInput.maxLength = 180;
+  const nameError = el('span', 'vmb-name-error');
+  nameError.setAttribute('role', 'status');
+  const nameActions = el('div', 'vmb-name-actions');
+  const nameReset = button('vmb-btn', '恢复自动名称');
+  const nameCancel = button('vmb-btn', '取消');
+  const nameSave = button('vmb-btn vmb-btn-primary', '保存');
+  nameSave.type = 'submit';
+  nameActions.append(nameReset, nameCancel, nameSave);
+  nameForm.append(nameHeading, nameNote, nameInput, nameError, nameActions);
+  nameDialog.append(nameForm);
+  let editingTrack = null;
+
+  function playerBar(isMini) {
+    const bar = el('div', 'vmb-player-bar' + (isMini ? ' vmb-mini-bar' : ''));
+    const info = el('div', 'vmb-now-info');
+    const art = createArtwork('vmb-now-cover');
+    const textBox = el('div', 'vmb-now-text');
+    const nowLabel = el('div', 'vmb-now-label', '播放台');
     const nowTitle = el('div', 'vmb-now-title', '未选择曲目');
-    const nowSub = el('div', 'vmb-now-sub', '点击左侧游戏开始聆听');
-    nowText.append(nowTitle, nowSub);
-    nowInfo.append(cover, nowText);
+    const nowSub = el('div', 'vmb-now-sub');
+    textBox.append(nowLabel, nowTitle, nowSub);
+    info.append(art.frame, textBox);
 
-    const ctrlCol = el('div', 'vmb-controls-col');
-    const btns = el('div', 'vmb-controls-btns');
-    const modeBtn = el('button', 'vmb-icon-btn');
-    modeBtn.type = 'button';
-    modeBtn.title = '切换播放模式';
-    const prevBtn = el('button', 'vmb-icon-btn');
-    prevBtn.type = 'button';
-    prevBtn.title = '上一首';
-    prevBtn.appendChild(svgIcon(ICONS.prev, 18));
-    const playBtn = el('button', 'vmb-icon-btn is-main');
-    playBtn.type = 'button';
-    playBtn.title = '播放 / 暂停';
-    const nextBtn = el('button', 'vmb-icon-btn');
-    nextBtn.type = 'button';
-    nextBtn.title = '下一首';
-    nextBtn.appendChild(svgIcon(ICONS.next, 18));
-    btns.append(modeBtn, prevBtn, playBtn, nextBtn);
+    const transport = el('div', 'vmb-transport');
+    const keys = el('div', 'vmb-controls-btns');
+    const modeBtn = iconButton('loopList', '列表循环');
+    const prevBtn = iconButton('prev', '上一首');
+    const playBtn = iconButton('play', '播放', 'vmb-icon-btn vmb-play-main');
+    const nextBtn = iconButton('next', '下一首');
+    keys.append(modeBtn, prevBtn, playBtn, nextBtn);
 
-    const progRow = el('div', 'vmb-progress-row');
-    const curTimeEl = el('span', '', '0:00');
-    const seekInput = document.createElement('input');
-    seekInput.type = 'range';
-    seekInput.className = 'vmb-range';
-    seekInput.min = '0';
-    seekInput.max = '1000';
-    seekInput.value = '0';
-    const totTimeEl = el('span', '', '0:00');
-    progRow.append(curTimeEl, seekInput, totTimeEl);
-    ctrlCol.append(btns, progRow);
+    const progress = el('div', 'vmb-progress-row');
+    const curTime = el('span', '', '0:00');
+    const seek = el('input', 'vmb-range');
+    seek.type = 'range';
+    seek.min = '0';
+    seek.max = '1000';
+    seek.value = '0';
+    seek.setAttribute('aria-label', '播放进度');
+    const totalTime = el('span', '', '—');
+    progress.append(curTime, seek, totalTime);
+    transport.append(keys, progress);
 
-    const rightCol = el('div', 'vmb-right-col');
-    const muteBtn = el('button', 'vmb-icon-btn');
-    muteBtn.type = 'button';
-    muteBtn.title = '静音';
-    const volInput = document.createElement('input');
-    volInput.type = 'range';
-    volInput.className = 'vmb-vol-range';
-    volInput.min = '0';
-    volInput.max = '1';
-    volInput.step = '0.02';
-    volInput.value = String(state.volume);
-    rightCol.append(muteBtn, volInput);
-
+    const tools = el('div', 'vmb-player-tools');
+    const muteBtn = iconButton('volume', '静音');
+    const vol = el('input', 'vmb-range vmb-vol-range');
+    vol.type = 'range';
+    vol.min = '0';
+    vol.max = '1';
+    vol.step = '0.01';
+    vol.setAttribute('aria-label', '音量');
+    tools.append(muteBtn, vol);
     if (isMini) {
-      const expandBtn = el('button', 'vmb-btn', '展开');
-      expandBtn.type = 'button';
-      expandBtn.style.height = '26px';
+      const expandBtn = button('vmb-btn', '展开');
+      const stopBtn = iconButton('close', '停止播放并关闭迷你播放器');
       expandBtn.addEventListener('click', () => setOverlayOpen(true));
-      const hideMiniBtn = el('button', 'vmb-icon-btn');
-      hideMiniBtn.type = 'button';
-      hideMiniBtn.title = '停止并关闭迷你条';
-      hideMiniBtn.appendChild(svgIcon(ICONS.close, 15));
-      hideMiniBtn.addEventListener('click', () => {
-        audio.pause();
-        state.playingTrack = null;
-        renderBars();
-      });
-      rightCol.append(expandBtn, hideMiniBtn);
+      stopBtn.addEventListener('click', stopPlayback);
+      tools.append(expandBtn, stopBtn);
     }
-
-    bar.append(nowInfo, ctrlCol, rightCol);
+    bar.append(info, transport, tools);
 
     modeBtn.addEventListener('click', cyclePlayMode);
     prevBtn.addEventListener('click', () => playAdjacent(-1));
@@ -265,456 +331,646 @@ function mountVniteMusicBox({ styles, channels, instanceKey, baseUrl }) {
       audio.muted = !audio.muted;
       renderBars();
     });
-    volInput.addEventListener('input', () => {
-      state.volume = Number(volInput.value);
+    vol.addEventListener('input', () => {
+      state.volume = Number(vol.value);
       audio.volume = state.volume;
       audio.muted = false;
       renderBars();
-      ipc.invoke(channels.SAVE_PREFS, { volume: state.volume }).catch(() => {});
     });
-    seekInput.addEventListener('input', () => {
+    vol.addEventListener('change', () => savePrefs({ volume: state.volume }));
+    seek.addEventListener('input', () => {
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        audio.currentTime = (Number(seekInput.value) / 1000) * audio.duration;
+        audio.currentTime = (Number(seek.value) / 1000) * audio.duration;
+        setRangePct(seek, Number(seek.value) / 10);
       }
     });
-
-    return { bar, cover, nowTitle, nowSub, modeBtn, playBtn, curTimeEl, seekInput, totTimeEl, muteBtn, volInput };
+    return { bar, art, nowTitle, nowSub, nowLabel, modeBtn, playBtn, prevBtn, nextBtn, seek, curTime, totalTime, muteBtn, vol };
   }
 
-  const overlayBar = createPlayerBar(false);
-  const miniBar = createPlayerBar(true);
-
-  overlay.append(header, body, overlayBar.bar);
+  const fullBar = playerBar(false);
+  const miniBar = playerBar(true);
+  const bars = [fullBar, miniBar];
+  overlay.append(header, body, fullBar.bar, nameDialog);
   document.body.append(overlay, miniBar.bar);
+
+  let displayTracks = [];
+  const rowByTrack = new Map();
+  let marker = null;
+  let prefsRevision = 0;
+  let pendingPrefs = Promise.resolve();
+  let stateRequest = 0;
+  let playRevision = 0;
+  let disposed = false;
 
   function setOverlayOpen(next) {
     state.open = next;
     overlay.classList.toggle('is-open', next);
     navBtn.classList.toggle('is-active', next);
+    navBtn.setAttribute('aria-expanded', String(next));
     if (next) {
-      ipc.invoke(channels.STATE).then(applySnapshot).catch(() => {});
+      if (state.ready) renderLibrary();
+      refreshSnapshot();
+    } else {
+      navBtn.focus({ preventScroll: true });
     }
     renderBars();
   }
 
-  function getSelectedGame() {
-    return state.games.find((g) => g.id === state.selectedGameId) || null;
-  }
+  function gameById(id) { return state.games.find((g) => g.id === id); }
+  function selectedGame() { return gameById(state.selectedGameId); }
 
   function effectiveKind(track) {
-    if (
-      state.enableMinDurationFilter &&
-      track.Kind === 0 &&
-      track.DurationSeconds > 0 &&
-      track.DurationSeconds < state.minDurationMinutes * 60
-    ) {
-      return 2;
-    }
-    return track.Kind;
+    return state.enableMinDurationFilter && track.Kind === 0 && track.DurationSeconds > 0 &&
+      track.DurationSeconds < Math.round(state.minDurationMinutes * 600) / 10 ? 2 : track.Kind;
   }
 
-  function filteredTracksFor(game) {
-    if (!game) return [];
-    const q = state.trackQuery.trim().toLowerCase();
-    return game.tracks.filter((t) => {
-      const k = effectiveKind(t);
-      if (state.kindFilter !== 'all' && String(k) !== state.kindFilter) return false;
-      if (q) {
-        const hay = `${t.Title} ${t.FileName} ${t.Container} ${t.ArchiveName}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+  function queryText(s) { return String(s ?? '').normalize('NFKC').toLowerCase().trim(); }
+  function trackTitle(t) { return state.trackTitles[t.Id] || t.Title || t.FileName || '未命名曲目'; }
+  function hasDisplayable(g) { return g.tracks.some((t) => state.includeVoiceAndSe || effectiveKind(t) === 0); }
+  function countBgm(g) { return g.tracks.filter((t) => effectiveKind(t) === 0).length; }
+
+  function emptyState(label, text) {
+    const empty = el('div', 'vmb-empty');
+    empty.append(icon('music', 24), el('strong', '', label), el('span', '', text));
+    return empty;
   }
 
   function renderStats() {
-    const totalBgm = state.games.reduce((acc, g) => acc + g.tracks.filter((t) => effectiveKind(t) === 0).length, 0);
-    const gamesWithBgm = state.games.filter((g) => g.tracks.some((t) => state.includeVoiceAndSe || effectiveKind(t) === 0)).length;
-    if (state.scanProgress?.total > 0) {
-      statsBadge.textContent = `扫描中 ${state.scanProgress.done}/${state.scanProgress.total}: ${state.scanProgress.current}`;
-      scanAllBtn.disabled = true;
-    } else {
-      statsBadge.textContent = `${gamesWithBgm} 部游戏 · ${totalBgm} 首 BGM`;
-      scanAllBtn.disabled = false;
+    if (state.scanningAll || state.scanProgress?.total > 0) {
+      const p = state.scanProgress;
+      setText(statsBadge, p?.total ? '扫描中 · ' + p.done + ' / ' + p.total : '正在扫描曲库…');
+      statsBadge.title = p?.current || '';
+    } else if (state.ready) {
+      const total = state.games.reduce((sum, game) => sum + countBgm(game), 0);
+      setText(statsBadge, state.games.filter(hasDisplayable).length + ' 部作品 · ' + total + ' 首 BGM');
+      statsBadge.title = '';
     }
+    scanAllBtn.disabled = !state.ready || state.scanningAll || state.scanProgress?.total > 0 ||
+      !state.games.some((g) => g.hasLocalDir);
   }
 
-  function renderGames() {
-    gamesList.textContent = '';
-    const q = state.gameQuery.trim().toLowerCase();
-    const list = state.games.filter((g) => {
-      const hasDisplayable = g.tracks.some((t) => state.includeVoiceAndSe || effectiveKind(t) === 0);
-      if (state.onlyWithMusic && !hasDisplayable && g.id !== state.selectedGameId) return false;
-      if (q) {
-        const hay = `${g.name} ${g.originalName}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-
-    if (list.length === 0) {
-      gamesList.appendChild(el('div', 'vmb-empty', '暂无匹配的游戏，点击右上角「扫描全部游戏」即可检索本地曲库。'));
-      return;
+  function renderGames(resetScroll = false) {
+    const scroll = resetScroll ? 0 : gamesList.scrollTop;
+    const focused = document.activeElement?.dataset.gameId;
+    const q = queryText(state.gameQuery);
+    const matches = state.games.filter((g) =>
+      (!state.onlyWithMusic || hasDisplayable(g) || g.id === state.selectedGameId) &&
+      (!q || queryText(g.name + ' ' + (g.originalName || '')).includes(q)));
+    setText(gamesCount, matches.length);
+    const list = document.createDocumentFragment();
+    let restoreFocus;
+    if (!matches.length) {
+      list.append(emptyState(q ? '未找到作品' : '曲库暂无作品',
+        q ? '试试游戏的原名或简称。' : '点击「扫描曲库」，也可以关闭作品筛选。'));
     }
-
-    for (const g of list) {
-      const btn = el('button', 'vmb-game-item' + (g.id === state.selectedGameId ? ' is-selected' : ''));
-      btn.type = 'button';
-      const img = el('img', 'vmb-game-thumb');
-      img.src = coverUrl(g.id);
-      img.alt = '';
-      img.loading = 'lazy';
-      img.onerror = () => { img.style.visibility = 'hidden'; };
-      const meta = el('div', 'vmb-game-meta');
-      meta.appendChild(el('div', 'vmb-game-name', g.name));
-      const bgmCount = g.tracks.filter((t) => effectiveKind(t) === 0).length;
-      const subText = g.tracks.length > 0 ? `${bgmCount} 首 BGM` : (g.hasLocalDir ? '未扫描 / 无曲目' : '无本地目录');
-      meta.appendChild(el('div', 'vmb-game-sub', subText));
-      btn.append(img, meta);
+    for (const g of matches) {
+      const active = g.id === state.selectedGameId;
+      const btn = button('vmb-game-item' + (active ? ' is-selected' : ''));
+      btn.dataset.gameId = g.id;
+      if (active) btn.setAttribute('aria-current', 'true');
+      const art = createArtwork('vmb-game-thumb', true);
+      setArtwork(art, g.id);
+      const meta = el('span', 'vmb-game-meta');
+      const name = el('span', 'vmb-game-name');
+      setTitle(name, g.name);
+      const sub = g.tracks.length ? countBgm(g) + ' 首 BGM'
+        : (g.scannedAt ? '暂无音轨' : (g.hasLocalDir ? '待扫描' : '无本地目录'));
+      meta.append(name, el('span', 'vmb-game-sub', sub));
+      btn.append(art.frame, meta);
+      if (focused === g.id) restoreFocus = btn;
       btn.addEventListener('click', () => {
+        if (state.selectedGameId === g.id) return;
         state.selectedGameId = g.id;
+        state.scanError = '';
+        state.trackQuery = '';
+        trackSearch.input.value = '';
         renderGames();
-        renderTracks();
+        renderTracks(true);
+        renderBars();
       });
-      gamesList.appendChild(btn);
+      list.append(btn);
     }
+    gamesList.replaceChildren(list);
+    gamesList.scrollTop = scroll;
+    restoreFocus?.focus({ preventScroll: true });
   }
 
-  function renderTracks() {
-    for (const [id, b] of tabBtns) {
-      b.classList.toggle('is-active', state.kindFilter === id);
-    }
-    const game = getSelectedGame();
-    tracksScroll.textContent = '';
-    if (!game) {
-      selectedGameTitle.textContent = '请选择游戏';
-      rescanBtn.disabled = true;
-      openDirBtn.disabled = true;
-      tracksScroll.appendChild(el('div', 'vmb-empty', '从左侧选择一部游戏查看它的 BGM / 音轨列表。'));
-      return;
-    }
+  function renderTracks(resetScroll = false) {
+    const game = selectedGame();
+    const q = queryText(state.trackQuery);
+    const scroll = resetScroll ? 0 : tracksScroll.scrollTop;
+    marker = null;
+    rowByTrack.clear();
 
-    selectedGameTitle.textContent = game.name;
-    rescanBtn.disabled = !game.hasLocalDir || state.scanningGameId === game.id;
-    rescanBtn.textContent = state.scanningGameId === game.id ? '扫描中...' : '重新扫描';
-    openDirBtn.disabled = !game.hasLocalDir;
-
-    const list = filteredTracksFor(game);
-    if (list.length === 0) {
-      const msg = game.tracks.length === 0
-        ? (game.hasLocalDir ? '尚未扫描或未发现音频，点击上方「重新扫描」试试。' : '该游戏没有绑定本地目录。')
-        : '当前筛选分类下没有曲目，可切换「全部」标签查看。';
-      tracksScroll.appendChild(el('div', 'vmb-empty', msg));
-      return;
+    for (const [id, tab] of tabBtns) {
+      tab.classList.toggle('is-active', state.kind === id);
+      tab.setAttribute('aria-pressed', String(state.kind === id));
     }
+    if (heroArt.id !== (game?.id || '')) {
+      hero.classList.remove('has-art');
+      if (game) heroBackdrop.src = coverUrl(game.id) + '&variant=wide';
+      else heroBackdrop.removeAttribute('src');
+      setArtwork(heroArt, game?.id || '');
+    }
+    setTitle(albumTitle, game?.name || '选一部作品');
+    const original = game?.originalName && queryText(game.originalName) !== queryText(game.name) ? game.originalName : '';
+    const albumFacts = game ? countBgm(game) + ' 首 BGM' : '从作品曲库进入它的配乐世界';
+    setText(albumSub, original ? original + ' · ' + albumFacts : albumFacts);
+    albumSub.title = albumSub.textContent;
+    const isScanning = Boolean(game && state.scanningGameId === game.id);
+    rescanBtn.disabled = !game?.hasLocalDir || Boolean(state.scanningGameId) || state.scanningAll;
+    setText(rescanBtn.lastChild, isScanning ? '正在扫描…' : '重新扫描');
+    openDirBtn.disabled = !game?.hasLocalDir;
 
-    list.forEach((track, idx) => {
-      const isPlaying = state.playingTrack?.Id === track.Id;
-      const row = el('div', 'vmb-track-row' + (isPlaying ? ' is-playing' : ''));
-      row.appendChild(el('div', 'vmb-track-idx', state.loadingTrackId === track.Id ? '…' : String(idx + 1)));
-      row.appendChild(el('div', 'vmb-track-title', track.Title || track.FileName));
-      row.appendChild(el('div', 'vmb-track-fmt', track.Container || 'AUDIO'));
-      row.appendChild(el('div', 'vmb-track-archive', track.ArchiveName || track.RelativeFolder || '本地文件'));
-      row.appendChild(el('div', 'vmb-track-dur', track.DurationSeconds > 0 ? fmtTime(track.DurationSeconds) : '--:--'));
-      row.addEventListener('click', () => playTrack(game, track, list));
-      tracksScroll.appendChild(row);
+    const notice = state.scanError || (game?.legacyCutoff
+      ? '此作品使用旧版扫描结果。重新扫描一次即可找回先前排除的短音轨。' : '');
+    setText(scanNotice, notice);
+    scanNotice.hidden = !notice;
+    displayTracks = game ? game.tracks.filter((t) =>
+      (state.kind === 'all' || String(effectiveKind(t)) === state.kind) &&
+      (!q || queryText([trackTitle(t), t.Title, t.Artist, t.FileName, t.EntryPath, t.ArchiveName, t.Container].join(' ')).includes(q))) : [];
+    playAlbum.disabled = !displayTracks.length;
+    setText(trackCount, displayTracks.length + ' 首');
+    trackHeading.hidden = displayTracks.length === 0;
+    const list = document.createDocumentFragment();
+    if (!displayTracks.length) {
+      if (!game) list.append(emptyState(state.ready ? '还没有选中作品' : '正在载入曲库',
+        state.ready ? '在左侧挑一部作品，打开它的曲目。' : '正在读取已扫描的游戏配乐。'));
+      else if (isScanning) list.append(emptyState('正在扫描音轨', '扫描完成后，曲目会出现在这里。'));
+      else if (q) list.append(emptyState('没有匹配的曲目', '可按曲名、原文件编号或来源搜索。'));
+      else if (game.tracks.length) list.append(emptyState('此分类暂无曲目', '可切换到「全部」，或调整最低时长。'));
+      else list.append(emptyState('这个作品暂无音轨', game.hasLocalDir
+        ? '点击「重新扫描」从游戏目录读取音乐。' : '该作品尚未绑定本地游戏目录。'));
+    }
+    displayTracks.forEach((track, idx) => {
+      const row = el('div', 'vmb-track-row vmb-track-grid');
+      const start = button('vmb-track-key');
+      const number = el('span', 'vmb-track-index', String(idx + 1).padStart(2, '0'));
+      const playingIcon = icon('equalizer', 15);
+      playingIcon.classList.add('vmb-row-playing');
+      const playIcon = icon('play', 16);
+      playIcon.classList.add('vmb-row-play');
+      start.append(number, playingIcon, playIcon);
+      const info = button('vmb-track-info');
+      const name = el('span', 'vmb-track-title');
+      const title = trackTitle(track);
+      setTitle(name, title);
+      const stem = (track.FileName || '').replace(/\.[^.]+$/, '');
+      const details = [track.Artist, queryText(stem) !== queryText(title) ? stem : ''].filter(Boolean);
+      info.append(name);
+      if (details.length) info.append(el('span', 'vmb-track-sub', details.join(' · ')));
+      info.addEventListener('click', () => playTrack(game, track, displayTracks));
+      start.tabIndex = -1;
+      labelButton(start, '播放 ' + title);
+      start.addEventListener('click', () => playTrack(game, track, displayTracks));
+      const source = el('span', 'vmb-col-src vmb-track-source', track.ArchiveName || track.Container || '本地音频');
+      source.title = [track.Container, track.EntryPath || track.FileName].filter(Boolean).join(' · ');
+      const time = el('span', 'vmb-col-time', track.DurationSeconds > 0 ? formatTime(track.DurationSeconds) : '—');
+      const edit = iconButton('edit', '编辑曲名：' + title, 'vmb-icon-btn vmb-edit');
+      edit.addEventListener('click', () => openNameDialog(track));
+      row.append(start, info, source, time, edit);
+      rowByTrack.set(track.Id, row);
+      list.append(row);
     });
+    tracksScroll.replaceChildren(list);
+    tracksScroll.scrollTop = scroll;
+    updatePlayingRow();
+  }
+
+  function updatePlayingRow() {
+    if (marker) {
+      marker.classList.remove('is-playing', 'is-loading');
+      marker.removeAttribute('aria-current');
+      marker = null;
+    }
+    if (state.selectedGameId !== state.playingGameId || !state.playingTrack) return;
+    marker = rowByTrack.get(state.playingTrack.Id);
+    if (!marker) return;
+    marker.classList.add('is-playing');
+    marker.setAttribute('aria-current', 'true');
+    marker.classList.toggle('is-loading', Boolean(state.loadingTrackId));
+  }
+
+  function renderLibrary() {
+    renderStats();
+    renderGames();
+    renderTracks();
+  }
+
+  function setRangePct(range, pct) {
+    range.style.setProperty('--vmb-value', Math.min(100, Math.max(0, pct)) + '%');
+  }
+
+  function renderProgress() {
+    const canSeek = Number.isFinite(audio.duration) && audio.duration > 0 && !state.loadingTrackId;
+    const dur = canSeek ? audio.duration : state.playingTrack?.DurationSeconds || 0;
+    const cur = canSeek && Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+    const part = dur > 0 ? Math.min(1, cur / dur) : 0;
+    for (const bar of bars) {
+      setText(bar.curTime, formatTime(cur));
+      setText(bar.totalTime, dur ? formatTime(dur) : '—');
+      const value = String(Math.round(part * 1000));
+      if (bar.seek.value !== value) bar.seek.value = value;
+      setRangePct(bar.seek, part * 100);
+      bar.seek.disabled = !canSeek;
+    }
   }
 
   function renderBars() {
-    const playing = !audio.paused && !audio.ended && Boolean(audio.src);
+    const track = state.playingTrack;
+    const playing = Boolean(track && !audio.paused && !audio.ended);
+    const playingGame = gameById(state.playingGameId);
+    const muted = audio.muted || state.volume === 0;
+    const isLoading = Boolean(state.loadingTrackId);
+    const mode = state.playMode === 'single' ? ['loopOne', '单曲循环']
+      : state.playMode === 'shuffle' ? ['shuffle', '随机播放'] : ['loopList', '列表循环'];
     navBtn.classList.toggle('is-playing', playing);
-    const showMini = state.showMiniPlayer && !state.open && Boolean(state.playingTrack);
-    miniBar.bar.classList.toggle('is-visible', showMini);
-
-    const playingGame = state.games.find((g) => g.id === state.playingGameId);
-    const modeIcon = state.playMode === 'single' ? ICONS.loopOne : (state.playMode === 'shuffle' ? ICONS.shuffle : ICONS.loopList);
-    const modeTitle = state.playMode === 'single' ? '单曲循环' : (state.playMode === 'shuffle' ? '随机播放' : '列表循环');
-
-    for (const bar of [overlayBar, miniBar]) {
-      if (state.playingTrack) {
-        bar.cover.src = coverUrl(state.playingGameId);
-        bar.cover.style.visibility = 'visible';
-        bar.nowTitle.textContent = state.playingTrack.Title || state.playingTrack.FileName;
-        bar.nowSub.textContent = state.errorMsg || (playingGame ? playingGame.name : '');
-      } else {
-        bar.cover.removeAttribute('src');
-        bar.cover.style.visibility = 'hidden';
-        bar.nowTitle.textContent = '未选择曲目';
-        bar.nowSub.textContent = state.errorMsg || '点击曲目开始播放';
-      }
-
-      bar.playBtn.textContent = '';
-      bar.playBtn.appendChild(svgIcon(playing ? ICONS.pause : ICONS.play, 18));
-
-      bar.modeBtn.textContent = '';
-      bar.modeBtn.appendChild(svgIcon(modeIcon, 16));
-      bar.modeBtn.title = modeTitle;
-
-      bar.muteBtn.textContent = '';
-      bar.muteBtn.appendChild(svgIcon(audio.muted || audio.volume === 0 ? ICONS.mute : ICONS.volume, 16));
-      bar.volInput.value = String(audio.muted ? 0 : state.volume);
-
-      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (state.playingTrack?.DurationSeconds || 0);
-      const cur = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
-      bar.curTimeEl.textContent = fmtTime(cur);
-      bar.totTimeEl.textContent = fmtTime(dur);
-      bar.seekInput.value = dur > 0 ? String(Math.round((cur / dur) * 1000)) : '0';
+    miniBar.bar.classList.toggle('is-visible', state.showMiniPlayer && !state.open && Boolean(track));
+    for (const bar of bars) {
+      setArtwork(bar.art, track ? state.playingGameId : '');
+      setText(bar.nowLabel, isLoading ? '正在载入' : (playing ? '正在播放' : (track ? '已暂停' : '播放台')));
+      setTitle(bar.nowTitle, track ? trackTitle(track) : '未选择曲目');
+      const subtitle = state.errorMsg || (track ? [track.Artist, playingGame?.name].filter(Boolean).join(' · ') : '选择一首曲目开始播放');
+      setText(bar.nowSub, subtitle);
+      bar.nowSub.title = subtitle;
+      bar.nowSub.classList.toggle('is-error', Boolean(state.errorMsg));
+      setButtonIcon(bar.playBtn, playing ? 'pause' : 'play', 22);
+      labelButton(bar.playBtn, playing ? '暂停' : '播放');
+      bar.playBtn.disabled = isLoading || (!track && !displayTracks.length);
+      bar.prevBtn.disabled = !track || state.playlist.length < 2;
+      bar.nextBtn.disabled = !track || state.playlist.length < 2;
+      setButtonIcon(bar.modeBtn, mode[0]);
+      labelButton(bar.modeBtn, '播放模式：' + mode[1]);
+      setButtonIcon(bar.muteBtn, muted ? 'mute' : 'volume');
+      labelButton(bar.muteBtn, audio.muted ? '取消静音' : '静音');
+      bar.vol.value = String(audio.muted ? 0 : state.volume);
+      setRangePct(bar.vol, Number(bar.vol.value) * 100);
     }
+    renderProgress();
+  }
+
+  function savePrefs(patch) {
+    prefsRevision++;
+    pendingPrefs = pendingPrefs.then(() => ipc.invoke(channels.SAVE_PREFS, patch)).catch(() => {});
+    return pendingPrefs;
+  }
+
+  function setMediaMetadata() {
+    if (!('mediaSession' in navigator)) return;
+    const track = state.playingTrack;
+    const game = gameById(state.playingGameId);
+    try {
+      navigator.mediaSession.metadata = track ? new MediaMetadata({
+        title: trackTitle(track), artist: track.Artist || game?.name || '',
+        album: game?.name || '音乐盒', artwork: [{ src: coverUrl(state.playingGameId) }]
+      }) : null;
+    } catch {}
   }
 
   async function playTrack(game, track, list) {
+    const revision = ++playRevision;
     state.errorMsg = '';
     state.loadingTrackId = track.Id;
     state.playingGameId = game.id;
     state.playingTrack = track;
-    if (Array.isArray(list) && list.length > 0) state.playlist = list;
-    renderTracks();
+    state.playlist = list;
+    audio.pause();
+    updatePlayingRow();
     renderBars();
-
     try {
       const { streamUrl } = await ipc.invoke(channels.PREPARE_TRACK, track);
-      if (state.playingTrack?.Id !== track.Id) return;
+      if (revision !== playRevision) return;
       audio.src = streamUrl;
       await audio.play();
-      if ('mediaSession' in navigator) {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: track.Title || track.FileName,
-          artist: game.name,
-          album: 'Vnite Music Box',
-          artwork: [{ src: coverUrl(game.id), sizes: '256x256', type: 'image/webp' }]
-        });
-      }
-      ipc.invoke(channels.SAVE_PREFS, { lastGameId: game.id, lastTrackId: track.Id }).catch(() => {});
+      if (revision !== playRevision) return;
+      setMediaMetadata();
+      savePrefs({ lastGameId: game.id, lastTrackId: track.Id });
     } catch (err) {
-      state.errorMsg = `播放失败: ${err?.message || err}`;
+      if (revision !== playRevision) return;
+      audio.removeAttribute('src');
+      audio.load();
+      state.errorMsg = '播放失败：' + (err?.message || err);
     } finally {
-      state.loadingTrackId = '';
-      renderTracks();
-      renderBars();
+      if (revision === playRevision) {
+        state.loadingTrackId = '';
+        updatePlayingRow();
+        renderBars();
+      }
     }
+  }
+
+  function stopPlayback() {
+    playRevision++;
+    state.loadingTrackId = '';
+    state.playingTrack = null;
+    state.playingGameId = '';
+    state.playlist = [];
+    state.errorMsg = '';
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    setMediaMetadata();
+    updatePlayingRow();
+    renderBars();
   }
 
   function togglePlayPause() {
-    if (!state.playingTrack) {
-      const g = getSelectedGame();
-      const list = filteredTracksFor(g);
-      if (g && list.length > 0) playTrack(g, list[0], list);
-      return;
-    }
-    if (audio.paused) {
-      audio.play().catch(() => {});
-    } else {
-      audio.pause();
-    }
-    renderBars();
+    if (state.loadingTrackId) return;
+    const track = state.playingTrack;
+    const game = track ? gameById(state.playingGameId) : selectedGame();
+    if (!game) return;
+    if (!track && displayTracks.length) playTrack(game, displayTracks[0], displayTracks);
+    else if (track && !audio.hasAttribute('src')) playTrack(game, track, state.playlist);
+    else if (track && audio.paused) audio.play().catch(() => {});
+    else if (track) audio.pause();
   }
 
   function playAdjacent(delta) {
-    const list = state.playlist.length > 0 ? state.playlist : filteredTracksFor(getSelectedGame());
-    if (!list.length) return;
-    const game = state.games.find((g) => g.id === state.playingGameId) || getSelectedGame();
-    if (!game) return;
+    const game = gameById(state.playingGameId);
+    const list = state.playlist;
+    if (!game || !list.length) return;
+    const current = list.findIndex((t) => t.Id === state.playingTrack?.Id);
+    let idx = (current + delta + list.length) % list.length;
     if (state.playMode === 'shuffle' && list.length > 1) {
-      const idx = Math.floor(Math.random() * list.length);
-      playTrack(game, list[idx], list);
-      return;
+      const roll = Math.floor(Math.random() * (list.length - 1));
+      idx = roll >= current ? roll + 1 : roll;
+      if (idx >= list.length) idx = 0;
     }
-    const curIdx = list.findIndex((t) => t.Id === state.playingTrack?.Id);
-    const nextIdx = curIdx < 0 ? 0 : (curIdx + delta + list.length) % list.length;
-    playTrack(game, list[nextIdx], list);
+    playTrack(game, list[idx], list);
   }
 
   function cyclePlayMode() {
-    const order = ['list', 'single', 'shuffle'];
-    const next = order[(order.indexOf(state.playMode) + 1) % order.length];
-    state.playMode = next;
+    const modes = ['list', 'single', 'shuffle'];
+    state.playMode = modes[(modes.indexOf(state.playMode) + 1) % modes.length];
+    savePrefs({ playMode: state.playMode });
     renderBars();
-    ipc.invoke(channels.SAVE_PREFS, { playMode: next }).catch(() => {});
   }
 
-  audio.addEventListener('timeupdate', renderBars);
+  function applySnapshot(snap, requestedPrefsRevision) {
+    if (!snap || !Array.isArray(snap.games) || disposed) return;
+    state.games = snap.games;
+    state.ready = true;
+    if (snap.prefs && requestedPrefsRevision === prefsRevision) {
+      const prefs = snap.prefs;
+      state.showMiniPlayer = prefs.showMiniPlayer ?? true;
+      state.includeVoiceAndSe = Boolean(prefs.includeVoiceAndSe);
+      state.enableMinDurationFilter = Boolean(prefs.enableMinDurationFilter);
+      state.minDurationMinutes = parseMinMinutes(prefs.minDurationMinutes) ?? 1;
+      state.trackTitles = prefs.trackTitles || {};
+      state.volume = typeof prefs.volume === 'number' && Number.isFinite(prefs.volume)
+        ? Math.min(1, Math.max(0, prefs.volume)) : 0.75;
+      audio.volume = state.volume;
+      state.playMode = ['single', 'shuffle'].includes(prefs.playMode) ? prefs.playMode : 'list';
+      if (document.activeElement !== minDurInput) syncDurationField();
+    }
+    if (!selectedGame()) {
+      state.selectedGameId = (gameById(snap.prefs?.lastGameId) || state.games.find(hasDisplayable) || state.games[0])?.id || '';
+    }
+    if (state.open) renderLibrary();
+    renderBars();
+  }
+
+  function refreshSnapshot() {
+    const request = ++stateRequest;
+    const prefs = prefsRevision;
+    pendingPrefs.then(() => ipc.invoke(channels.STATE)).then((snap) => {
+      if (request === stateRequest) applySnapshot(snap, prefs);
+    }).catch(() => {
+      if (!state.ready) {
+        setText(statsBadge, '曲库载入失败');
+        state.scanError = '暂时无法读取曲库。请收起音乐盒后重新打开。';
+        if (state.open) renderTracks();
+      }
+    });
+  }
+
+  function updateDurationHint(minutes, invalid = false) {
+    minDurInput.setAttribute('aria-invalid', String(invalid));
+    durationHint.classList.toggle('is-error', invalid);
+    const seconds = Math.round(minutes * 600) / 10;
+    setText(durationHint, invalid ? '请输入 0 到 60 分钟' :
+      (state.enableMinDurationFilter && seconds > 0 ? 'BGM 时长至少 ' + (seconds < 60 ? seconds + ' 秒' : formatTime(seconds)) :
+        '0 不限 · 0.5 分钟 = 30 秒'));
+  }
+
+  function syncDurationField() {
+    minDurCb.checked = state.enableMinDurationFilter;
+    minDurInput.disabled = !state.enableMinDurationFilter;
+    minDurInput.value = String(state.minDurationMinutes);
+    updateDurationHint(state.minDurationMinutes);
+  }
+
+  function commitDuration() {
+    if (minDurInput.disabled) return;
+    const draft = minDurInput.value.trim();
+    const next = parseMinMinutes(draft);
+    if (next === null) {
+      if (draft) updateDurationHint(null, true);
+      else syncDurationField();
+      return;
+    }
+    if (next !== state.minDurationMinutes) {
+      state.minDurationMinutes = next;
+      savePrefs({ minDurationMinutes: next });
+      renderLibrary();
+      renderBars();
+    }
+    syncDurationField();
+  }
+
+  function openNameDialog(track) {
+    editingTrack = track;
+    const source = { gallery: '游戏鉴赏页', tag: '音频标签', opening: '游戏片头' }[track.TitleSource] || '原文件名';
+    setText(nameNote, source + '：' + (track.Title || track.FileName) +
+      (track.FileName && track.Title !== track.FileName ? ' · ' + track.FileName : ''));
+    nameInput.value = trackTitle(track);
+    nameReset.disabled = !state.trackTitles[track.Id];
+    setText(nameError, '');
+    nameDialog.showModal();
+    nameInput.select();
+  }
+
+  async function updateTrackName(title) {
+    if (!editingTrack) return;
+    const track = editingTrack;
+    const next = title.replace(/[\x00-\x1f\x7f]/g, ' ').trim();
+    nameSave.disabled = nameReset.disabled = true;
+    try {
+      await ipc.invoke(channels.SET_TRACK_TITLE, track.Id, next);
+      if (disposed) return;
+      prefsRevision++;
+      if (next) state.trackTitles[track.Id] = next;
+      else delete state.trackTitles[track.Id];
+      nameDialog.close();
+      renderTracks();
+      renderBars();
+      if (state.playingTrack?.Id === track.Id) setMediaMetadata();
+      rowByTrack.get(track.Id)?.querySelector('.vmb-edit')?.focus({ preventScroll: true });
+    } catch {
+      setText(nameError, '曲名未保存，请重试。');
+    } finally {
+      nameSave.disabled = false;
+      nameReset.disabled = !state.trackTitles[track.Id];
+    }
+  }
+
+  nameForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!nameSave.disabled) updateTrackName(nameInput.value);
+  });
+  nameReset.addEventListener('click', () => updateTrackName(''));
+  nameCancel.addEventListener('click', () => nameDialog.close());
+  nameDialog.addEventListener('close', () => { editingTrack = null; });
+
+  gameSearch.input.addEventListener('input', () => {
+    state.gameQuery = gameSearch.input.value;
+    renderGames(true);
+  });
+  onlyMusicCb.addEventListener('change', () => {
+    state.onlyWithMusic = onlyMusicCb.checked;
+    renderGames(true);
+  });
+  minDurCb.addEventListener('change', () => {
+    state.enableMinDurationFilter = minDurCb.checked;
+    syncDurationField();
+    savePrefs({ enableMinDurationFilter: state.enableMinDurationFilter });
+    renderLibrary();
+    renderBars();
+  });
+  minDurInput.addEventListener('input', () => updateDurationHint(parseMinMinutes(minDurInput.value)));
+  minDurInput.addEventListener('blur', commitDuration);
+  minDurInput.addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
+    if (event.key === 'Enter' || event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Escape') syncDurationField();
+      minDurInput.blur();
+    }
+  });
+
+  trackSearch.input.addEventListener('input', () => {
+    state.trackQuery = trackSearch.input.value;
+    renderTracks(true);
+    renderBars();
+  });
+  closeBtn.addEventListener('click', () => setOverlayOpen(false));
+  overlay.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !nameDialog.open && !e.defaultPrevented) setOverlayOpen(false);
+  });
+  playAlbum.addEventListener('click', () => {
+    const game = selectedGame();
+    if (game && displayTracks.length) playTrack(game, displayTracks[0], displayTracks);
+  });
+  rescanBtn.addEventListener('click', async () => {
+    const game = selectedGame();
+    if (!game || state.scanningGameId) return;
+    state.scanningGameId = game.id;
+    state.scanError = '';
+    renderTracks();
+    try {
+      const res = await ipc.invoke(channels.SCAN_GAME, game.id);
+      const updated = gameById(game.id);
+      if (updated && Array.isArray(res?.Tracks)) {
+        updated.tracks = res.Tracks;
+        updated.scannedAt = res.ScannedAt;
+        updated.legacyCutoff = false;
+      }
+    } catch (err) {
+      if (state.selectedGameId === game.id) state.scanError = '扫描失败：' + (err?.message || err);
+    } finally {
+      state.scanningGameId = '';
+      if (state.open) renderLibrary();
+      renderBars();
+    }
+  });
+  openDirBtn.addEventListener('click', () => {
+    const game = selectedGame();
+    if (game?.rootDir) ipc.invoke(channels.OPEN_FOLDER, game.rootDir).catch(() => {});
+  });
+  scanAllBtn.addEventListener('click', async () => {
+    state.scanningAll = true;
+    state.scanError = '';
+    renderStats();
+    renderTracks();
+    try {
+      const prefs = prefsRevision;
+      applySnapshot(await ipc.invoke(channels.SCAN_ALL), prefs);
+    } catch (err) {
+      state.scanError = '曲库扫描失败：' + (err?.message || err);
+    } finally {
+      state.scanningAll = false;
+      state.scanProgress = null;
+      if (state.open) renderLibrary();
+      renderBars();
+    }
+  });
+
+  const offProgress = ipc.on(channels.PROGRESS, (_e, data) => {
+    state.scanProgress = data;
+    if (state.open) renderStats();
+  });
+
+  audio.addEventListener('timeupdate', renderProgress);
+  audio.addEventListener('loadedmetadata', renderProgress);
   audio.addEventListener('play', renderBars);
   audio.addEventListener('pause', renderBars);
-  audio.addEventListener('loadedmetadata', renderBars);
   audio.addEventListener('ended', () => {
     if (state.playMode === 'single') {
       audio.currentTime = 0;
       audio.play().catch(() => {});
-      return;
-    }
-    playAdjacent(1);
+    } else playAdjacent(1);
   });
-
   if ('mediaSession' in navigator) {
     try {
-      navigator.mediaSession.setActionHandler('play', () => audio.play().catch(() => {}));
+      navigator.mediaSession.setActionHandler('play', () => { if (audio.paused) togglePlayPause(); });
       navigator.mediaSession.setActionHandler('pause', () => audio.pause());
       navigator.mediaSession.setActionHandler('previoustrack', () => playAdjacent(-1));
       navigator.mediaSession.setActionHandler('nexttrack', () => playAdjacent(1));
     } catch {}
   }
 
-  // Wire UI Events
-  closeBtn.addEventListener('click', () => setOverlayOpen(false));
-  gameSearch.addEventListener('input', () => {
-    state.gameQuery = gameSearch.value;
-    renderGames();
-  });
-  onlyMusicCb.addEventListener('change', () => {
-    state.onlyWithMusic = onlyMusicCb.checked;
-    renderGames();
-  });
-  minDurCb.addEventListener('change', () => {
-    state.enableMinDurationFilter = minDurCb.checked;
-    minDurInput.disabled = !state.enableMinDurationFilter;
-    ipc.invoke(channels.SAVE_PREFS, { enableMinDurationFilter: state.enableMinDurationFilter }).catch(() => {});
-    renderStats();
-    renderGames();
-    renderTracks();
-  });
-  const commitMinDuration = () => {
-    const parsed = Number(minDurInput.value);
-    const clamped = Number.isFinite(parsed) ? Math.min(60, Math.max(0.1, Math.round(parsed * 100) / 100)) : 1;
-    state.minDurationMinutes = clamped;
-    minDurInput.value = String(clamped);
-    ipc.invoke(channels.SAVE_PREFS, { minDurationMinutes: clamped }).catch(() => {});
-    if (state.enableMinDurationFilter) {
-      renderStats();
-      renderGames();
-      renderTracks();
-    }
-  };
-  minDurInput.addEventListener('change', commitMinDuration);
-  trackSearch.addEventListener('input', () => {
-    state.trackQuery = trackSearch.value;
-    renderTracks();
-  });
-
-  rescanBtn.addEventListener('click', async () => {
-    const game = getSelectedGame();
-    if (!game) return;
-    state.scanningGameId = game.id;
-    renderTracks();
-    try {
-      const res = await ipc.invoke(channels.SCAN_GAME, game.id);
-      if (res && Array.isArray(res.Tracks)) {
-        game.tracks = res.Tracks;
-      }
-    } catch (err) {
-      state.errorMsg = `扫描失败: ${err?.message || err}`;
-    } finally {
-      state.scanningGameId = '';
-      renderStats();
-      renderGames();
-      renderTracks();
-      renderBars();
-    }
-  });
-
-  openDirBtn.addEventListener('click', () => {
-    const game = getSelectedGame();
-    if (game?.rootDir) ipc.invoke(channels.OPEN_FOLDER, game.rootDir).catch(() => {});
-  });
-
-  scanAllBtn.addEventListener('click', async () => {
-    try {
-      const snap = await ipc.invoke(channels.SCAN_ALL);
-      if (snap?.games) applySnapshot(snap);
-    } catch (err) {
-      state.errorMsg = `全库扫描失败: ${err?.message || err}`;
-      renderBars();
-    }
-  });
-
-  const onProgress = (_ev, data) => {
-    state.scanProgress = data;
-    renderStats();
-  };
-  const offProgress = ipc.on(channels.PROGRESS, onProgress);
-
-  function applySnapshot(snap) {
-    state.games = snap.games || [];
-    if (snap.prefs) {
-      state.showMiniPlayer = snap.prefs.showMiniPlayer ?? true;
-      state.includeVoiceAndSe = Boolean(snap.prefs.includeVoiceAndSe ?? false);
-      state.enableMinDurationFilter = Boolean(snap.prefs.enableMinDurationFilter ?? false);
-      state.minDurationMinutes = typeof snap.prefs.minDurationMinutes === 'number' && Number.isFinite(snap.prefs.minDurationMinutes)
-        ? Math.min(60, Math.max(0.1, snap.prefs.minDurationMinutes))
-        : 1;
-      minDurCb.checked = state.enableMinDurationFilter;
-      minDurInput.value = String(state.minDurationMinutes);
-      minDurInput.disabled = !state.enableMinDurationFilter;
-      state.volume = typeof snap.prefs.volume === 'number' ? snap.prefs.volume : 0.75;
-      audio.volume = state.volume;
-      state.playMode = snap.prefs.playMode || 'list';
-    }
-    if (!state.selectedGameId && state.games.length > 0) {
-      const preferred = state.games.find((g) => g.id === snap.prefs?.lastGameId) || state.games[0];
-      state.selectedGameId = preferred.id;
-    }
-    renderStats();
-    renderGames();
-    renderTracks();
-    renderBars();
-  }
-
-  // Mount button inside Vnite left Sidebar (stop observing DOM once mounted to keep scrolling 60fps+)
-  let mountObserver = null;
-  function ensureSidebarButton() {
-    if (navBtn.isConnected) {
-      if (mountObserver) {
-        mountObserver.disconnect();
-        mountObserver = null;
-      }
-      return true;
-    }
-    const sidebar = document.querySelector('div[class*="w-[56px]"]');
-    const topGroup = sidebar?.firstElementChild;
-    if (topGroup && topGroup !== navBtn) {
-      topGroup.appendChild(navBtn);
-      if (mountObserver) {
-        mountObserver.disconnect();
-        mountObserver = null;
-      }
-      return true;
-    }
-    return false;
-  }
-
+  let mountObserver;
   let raf = 0;
-  mountObserver = new MutationObserver(() => {
-    if (navBtn.isConnected) {
-      mountObserver?.disconnect();
-      mountObserver = null;
-      return;
+  function ensureSidebarButton() {
+    if (!navBtn.isConnected) {
+      const topGroup = document.querySelector('div[class*="w-[56px]"]')?.firstElementChild;
+      if (topGroup) topGroup.append(navBtn);
     }
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      ensureSidebarButton();
-    });
-  });
+    if (navBtn.isConnected) mountObserver?.disconnect();
+    return navBtn.isConnected;
+  }
+
   if (!ensureSidebarButton()) {
+    mountObserver = new MutationObserver(() => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        ensureSidebarButton();
+      });
+    });
     mountObserver.observe(document.body, { childList: true, subtree: true });
   }
-  const onRouteEnsure = () => {
-    if (!navBtn.isConnected) ensureSidebarButton();
-  };
-  window.addEventListener('hashchange', onRouteEnsure);
-  window.addEventListener('popstate', onRouteEnsure);
-
-  ipc.invoke(channels.STATE).then(applySnapshot).catch(() => {});
+  window.addEventListener('hashchange', ensureSidebarButton);
+  window.addEventListener('popstate', ensureSidebarButton);
+  renderStats();
+  renderTracks(true);
+  renderBars();
 
   window[instanceKey] = () => {
+    disposed = true;
     mountObserver?.disconnect();
-    window.removeEventListener('hashchange', onRouteEnsure);
-    window.removeEventListener('popstate', onRouteEnsure);
+    window.removeEventListener('hashchange', ensureSidebarButton);
+    window.removeEventListener('popstate', ensureSidebarButton);
     if (raf) cancelAnimationFrame(raf);
     if (typeof offProgress === 'function') offProgress();
     else ipc.removeAllListeners?.(channels.PROGRESS);
-    audio.pause();
-    audio.removeAttribute('src');
+    stopPlayback();
+    if ('mediaSession' in navigator) {
+      for (const action of ['play', 'pause', 'previoustrack', 'nexttrack']) {
+        try { navigator.mediaSession.setActionHandler(action, null); } catch {}
+      }
+    }
     navBtn.remove();
     overlay.remove();
     miniBar.bar.remove();

@@ -28,7 +28,9 @@ public sealed record TrackDto(
     string FilePath,
     long Offset,
     long StoredLength,
-    long UnpackedLength
+    long UnpackedLength,
+    string? TitleSource = null,
+    string? Artist = null
 );
 
 public sealed record ScanResultDto(
@@ -139,19 +141,21 @@ internal static class Program
                         int kind = ClassifyTrack(entry.EntryPath, fileName, relDir);
                         if (!includeVoiceSe && kind != 0) continue;
                         double dur = 0;
+                        TrackTags tags = default;
                         if (kind == 0 && entry.Size > 0 && entry.Size < 64 * 1024 * 1024)
                         {
                             try
                             {
                                 var bytes = PfsReader.ExtractBytes(file, entry.Offset, entry.Size, key);
                                 using var ms = new MemoryStream(bytes, false);
-                                dur = AudioProbe.GetDuration(ms, entry.EntryPath, file);
+                                tags = TrackTags.Read(ms, entry.EntryPath);
+                                dur = tags.DurationSeconds > 0 ? tags.DurationSeconds : AudioProbe.GetDuration(ms, entry.EntryPath, file);
                             }
                             catch { }
                         }
                         kind = ApplyDurationRule(kind, dur, entry.EntryPath, fileName, relDir, minMusicSeconds);
                         if (!includeVoiceSe && kind != 0) continue;
-                        AddTrack(tracks, seen, entry.EntryPath, relDir, entry.Container, fileName, kind, dur, file, entry.EntryPath, "", entry.Offset, entry.Size, entry.Size);
+                        AddTrack(tracks, seen, entry.EntryPath, relDir, entry.Container, fileName, kind, dur, file, entry.EntryPath, "", entry.Offset, entry.Size, entry.Size, tags);
                     }
                 }
                 catch (Exception ex)
@@ -172,19 +176,21 @@ internal static class Program
                         int kind = ClassifyTrack(entry.EntryPath, fileName, relDir);
                         if (!includeVoiceSe && kind != 0) continue;
                         double dur = 0;
+                        TrackTags tags = default;
                         if (kind == 0 && entry.Size < 64 * 1024 * 1024)
                         {
                             try
                             {
                                 var bytes = ReadFileSlice(file, entry.Offset, entry.Size);
                                 using var ms = new MemoryStream(bytes, false);
-                                dur = AudioProbe.GetDuration(ms, entry.EntryPath, file);
+                                tags = TrackTags.Read(ms, entry.EntryPath);
+                                dur = tags.DurationSeconds > 0 ? tags.DurationSeconds : AudioProbe.GetDuration(ms, entry.EntryPath, file);
                             }
                             catch { }
                         }
                         kind = ApplyDurationRule(kind, dur, entry.EntryPath, fileName, relDir, minMusicSeconds);
                         if (!includeVoiceSe && kind != 0) continue;
-                        AddTrack(tracks, seen, entry.EntryPath, relDir, "OVK", fileName, kind, dur, file, entry.EntryPath, "", entry.Offset, entry.Size, entry.Size);
+                        AddTrack(tracks, seen, entry.EntryPath, relDir, "OVK", fileName, kind, dur, file, entry.EntryPath, "", entry.Offset, entry.Size, entry.Size, tags);
                     }
                 }
                 catch (Exception ex)
@@ -231,6 +237,7 @@ internal static class Program
                         int kind = ClassifyTrack(ePath, fileName, relDir);
                         if (!includeVoiceSe && kind != 0) continue;
                         double dur = 0;
+                        TrackTags tags = default;
                         if (kind == 0 && entry.UnpackedLength is > 0 and < 64 * 1024 * 1024)
                         {
                             try
@@ -241,7 +248,8 @@ internal static class Program
                                     using var ms = new MemoryStream();
                                     stream.CopyTo(ms);
                                     ms.Position = 0;
-                                    dur = AudioProbe.GetDuration(ms, ePath, file);
+                                    tags = TrackTags.Read(ms, ePath);
+                                    dur = tags.DurationSeconds > 0 ? tags.DurationSeconds : AudioProbe.GetDuration(ms, ePath, file);
                                 }
                             }
                             catch { }
@@ -249,7 +257,7 @@ internal static class Program
                         kind = ApplyDurationRule(kind, dur, ePath, fileName, relDir, minMusicSeconds);
                         if (!includeVoiceSe && kind != 0) continue;
 
-                        AddTrack(tracks, seen, ePath, relDir, reader.FormatName, fileName, kind, dur, file, entry.EntryPath, "", entry.Offset, entry.StoredLength, entry.UnpackedLength);
+                        AddTrack(tracks, seen, ePath, relDir, reader.FormatName, fileName, kind, dur, file, entry.EntryPath, "", entry.Offset, entry.StoredLength, entry.UnpackedLength, tags);
                     }
                 }
                 catch (Exception ex)
@@ -259,10 +267,10 @@ internal static class Program
             }
         }
 
-        // Deduplicate & sort naturally (BGM first, then Title naturally)
+        // Preserve the original sequence even when file tags supply different titles.
         var sorted = tracks
             .OrderBy(t => t.Kind)
-            .ThenBy(t => NaturalKey(t.Title), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(t => NaturalKey(t.FileName), StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         sw.Stop();
@@ -275,6 +283,7 @@ internal static class Program
         int kind = ClassifyTrack(fileName, "", relDir);
         if (!includeVoiceSe && kind != 0) return;
         double dur = 0;
+        TrackTags tags = default;
         long len = new FileInfo(file).Length;
 
         if (kind == 0 || len < 20 * 1024 * 1024)
@@ -292,13 +301,18 @@ internal static class Program
                     if (r != null && r.Entries.Count > 0)
                     {
                         using var s = r.OpenEntryStream(r.Entries[0]);
-                        if (s != null) dur = AudioProbe.GetDuration(s);
+                        if (s != null)
+                        {
+                            if (kind == 0) tags = TrackTags.Read(s, Path.ChangeExtension(fileName, ".ogg"));
+                            dur = AudioProbe.GetDuration(s);
+                        }
                     }
                 }
                 else if (kind == 0)
                 {
                     using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    dur = AudioProbe.GetDuration(fs, fileName, file);
+                    tags = TrackTags.Read(fs, fileName);
+                    dur = tags.DurationSeconds > 0 ? tags.DurationSeconds : AudioProbe.GetDuration(fs, fileName, file);
                     if (dur <= 0 && (ext.Equals(".wma", StringComparison.OrdinalIgnoreCase) || ext.Equals(".aac", StringComparison.OrdinalIgnoreCase)))
                         dur = AudioTranscoder.TryProbeLooseFileDuration(file);
                 }
@@ -312,7 +326,7 @@ internal static class Program
         string container = ext.TrimStart('.').ToUpperInvariant();
         if (ext.Equals(".rpgmvo", StringComparison.OrdinalIgnoreCase) || ext.EndsWith("_"))
             container = "RPGMV";
-        AddTrack(tracks, seen, fileName, relDir, container, "", kind, dur, "", "", file, 0, len, len);
+        AddTrack(tracks, seen, fileName, relDir, container, "", kind, dur, "", "", file, 0, len, len, tags);
     }
 
     private static int ApplyDurationRule(int kind, double dur, string entryPath, string archiveName, string relDir, double minMusicSeconds)
@@ -511,18 +525,19 @@ internal static class Program
         string filePath,
         long offset,
         long storedLen,
-        long unpackedLen)
+        long unpackedLen,
+        TrackTags tags = default)
     {
         string uniqueKey = $"{archivePath}|{rawEntryPath}|{filePath}";
         if (!seen.Add(uniqueKey)) return;
 
         string fileName = Path.GetFileName(entryPath.Replace('\\', '/'));
-        string title = Path.GetFileNameWithoutExtension(fileName);
+        string title = tags.Title ?? Path.GetFileNameWithoutExtension(fileName);
         string id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(uniqueKey)))[..20].ToLowerInvariant();
 
         tracks.Add(new TrackDto(
             id, title, fileName, relDir, container, archiveName, kind, Math.Round(dur, 2),
-            archivePath, rawEntryPath, filePath, offset, storedLen, unpackedLen
+            archivePath, rawEntryPath, filePath, offset, storedLen, unpackedLen, tags.Title is null ? null : "tag", tags.Artist
         ));
     }
 
