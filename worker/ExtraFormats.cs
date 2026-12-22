@@ -10,6 +10,53 @@ using NAudio.Wave;
 
 namespace MusicBoxWorker;
 
+internal static class EnsembleOggArc
+{
+    public const string Format = "ENSEMBLE_OGG";
+
+    // An unrecognized layout must fall through to the general ARC reader.
+    public static List<ExtraEntry>? TryRead(string path)
+    {
+        using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        const int start = 0x10, stride = 21;
+        if (file.Length < start + stride) return null;
+        Span<byte> header = stackalloc byte[start];
+        file.ReadExactly(header);
+        if (!header[..8].SequenceEqual("\x01\0\0\0OGG\0"u8)) return null;
+
+        Span<byte> row = stackalloc byte[stride];
+        file.ReadExactly(row);
+        long dataStart = BinaryPrimitives.ReadUInt32LittleEndian(row[17..]);
+        long indexSize = dataStart - start;
+        if (indexSize < stride || indexSize % stride != 0 || indexSize / stride > 65535 || dataStart >= file.Length)
+            return null;
+
+        var entries = new List<ExtraEntry>();
+        for (long pos = start; pos < dataStart; pos += stride)
+        {
+            file.Position = pos;
+            file.ReadExactly(row);
+            var nameBytes = row[..13];
+            int end = nameBytes.IndexOf((byte)0);
+            if (end >= 0) nameBytes = nameBytes[..end];
+            if (nameBytes.IsEmpty) return null;
+            foreach (byte b in nameBytes)
+                if (b < 32 || b > 126 || b == '/' || b == '\\') return null;
+            string name = Encoding.ASCII.GetString(nameBytes).Trim();
+            if (name.Length == 0) return null;
+            if (!name.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase)) name += ".ogg";
+            long size = BinaryPrimitives.ReadUInt32LittleEndian(row[13..]);
+            long offset = BinaryPrimitives.ReadUInt32LittleEndian(row[17..]);
+            if (size < 4 || offset < dataStart || offset + size > file.Length) return null;
+            file.Position = offset;
+            file.ReadExactly(header[..4]);
+            if (!header[..4].SequenceEqual("OggS"u8)) return null;
+            entries.Add(new ExtraEntry(name, offset, size, Format));
+        }
+        return entries;
+    }
+}
+
 public sealed record ExtraEntry(
     string EntryPath,
     long Offset,

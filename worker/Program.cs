@@ -165,13 +165,14 @@ internal static class Program
                 continue;
             }
 
-            if (ext.Equals(".ovk", StringComparison.OrdinalIgnoreCase))
+            bool isOvk = ext.Equals(".ovk", StringComparison.OrdinalIgnoreCase);
+            if (isOvk || fileName.Equals("Bgm.arc", StringComparison.OrdinalIgnoreCase))
             {
-                if (!includeVoiceSe && IsLikelyVoiceOrSeFolder(relDir, fileName)) continue;
+                if (isOvk && !includeVoiceSe && IsLikelyVoiceOrSeFolder(relDir, fileName)) continue;
                 try
                 {
-                    var ovkEntries = OvkReader.ReadEntries(file);
-                    foreach (var entry in ovkEntries)
+                    var oggEntries = isOvk ? OvkReader.ReadEntries(file) : EnsembleOggArc.TryRead(file);
+                    foreach (var entry in oggEntries ?? [])
                     {
                         int kind = ClassifyTrack(entry.EntryPath, fileName, relDir);
                         if (!includeVoiceSe && kind != 0) continue;
@@ -190,14 +191,15 @@ internal static class Program
                         }
                         kind = ApplyDurationRule(kind, dur, entry.EntryPath, fileName, relDir, minMusicSeconds);
                         if (!includeVoiceSe && kind != 0) continue;
-                        AddTrack(tracks, seen, entry.EntryPath, relDir, "OVK", fileName, kind, dur, file, entry.EntryPath, "", entry.Offset, entry.Size, entry.Size, tags);
+                        AddTrack(tracks, seen, entry.EntryPath, relDir, entry.Container, fileName, kind, dur, file, entry.EntryPath, "", entry.Offset, entry.Size, entry.Size, tags);
                     }
+                    if (oggEntries != null) continue;
                 }
                 catch (Exception ex)
                 {
                     warnings.Add($"{fileName}: {ex.Message}");
                 }
-                continue;
+                if (isOvk) continue;
             }
 
             if (ext.Equals(".resource", StringComparison.OrdinalIgnoreCase) || ext.Equals(".resS", StringComparison.OrdinalIgnoreCase))
@@ -383,7 +385,7 @@ internal static class Program
                 PfsReader.ReadEntries(track.ArchivePath, out var key);
                 raw = PfsReader.ExtractBytes(track.ArchivePath, track.Offset, track.StoredLength, key);
             }
-            else if (track.Container == "OVK")
+            else if (track.Container is "OVK" or EnsembleOggArc.Format)
             {
                 raw = ReadFileSlice(track.ArchivePath, track.Offset, track.StoredLength);
                 hintExt = ".ogg";

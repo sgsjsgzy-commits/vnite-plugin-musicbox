@@ -78,12 +78,17 @@
 | **`.ypf`** | YuRis | 名称长度混淆与 XOR 键解析 |
 | **`.rpa` (2.0 / 3.0 / 3.2 / 4.0)** | Ren'Py | zlib + pickle 索引提取 |
 | **`.arc` / PackFile / ARC20** | BGI / Ethornell / BURIKO | 归档音频提取（含 `bw  ` 音轨容器） |
+| **ARC (Ensemble OGG index, old variant)** | Ensemble 旧版 BGM 容器 | `Bgm.arc` 内的原始 Ogg Vorbis。样本记录：《乙女が紡ぐ恋のキャンバス》（03）、《乙女が紡ぐ恋のキャンバス ～二人のギャラリー～》（04）各 22 首。05、22 等后续变体仍由通用 ARC 读取器处理。 |
 | **`.int`** | CatSystem2 | 密文索引解包与音频提取 |
 | **`.lac` / `.pak`** | Leaf / Aquaplus | LZSS 压缩包条目读取 |
 | **`.afa`** | AliceSoft System 4 | zlib 索引与载荷去掩码 |
 | **`.pac`** | Softpal / Amuse Craft | 归档索引音频直读 |
 | **`.bin` / `.nsa` / `.noa`** | FVP v2 / Escu:de / NScripter / Entis GLS / NEKOPACK4A / QLIE | 常见日系 Galgame 封包支持 |
 | **`.owp`** | 掩码 Ogg | 流式 XOR 解掩码 |
+
+**Ensemble 旧版识别规则**：文件头为 `01 00 00 00 4F 47 47 00`（后四字节为 `OGG\0`）。从 `0x10` 开始，每条索引占 21 字节，依次为 13 字节 ASCII 文件名、小端 u32 长度、小端 u32 绝对偏移。读取器以首曲偏移作为连续索引的末尾，逐条核对文件边界和 `OggS` 标记。旧版识别失败时回到通用 ARC 读取器。升级后请重新扫描游戏。
+
+开发者可在 Release 构建后运行 `node tools/test-ensemble.cjs`（需要 FFmpeg），用合成音频检查带扩展名和无扩展名的索引、逐曲提取及损坏输入。
 
 ### 音频格式与自动转码
 - **原生直播**：`.ogg`、`.opus`、`.flac`、`.mp3`、`.m4a`、标准 PCM `.wav`
