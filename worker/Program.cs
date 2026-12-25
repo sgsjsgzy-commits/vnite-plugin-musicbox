@@ -122,7 +122,7 @@ internal static class Program
             if (relDir == ".") relDir = "";
             string fileName = Path.GetFileName(file);
 
-            if (LooseAudioExts.Contains(ext))
+            if (LooseAudioExts.Contains(ext) || (ext.Equals(".v", StringComparison.OrdinalIgnoreCase) && IsMoonstoneAudioFolder(relDir, "v")))
             {
                 if (!includeVoiceSe && IsLikelyVoiceOrSeFolder(relDir, fileName)) continue;
                 ScanLooseFile(file, fileName, relDir, ext, tracks, seen, includeVoiceSe, minMusicSeconds);
@@ -288,6 +288,15 @@ internal static class Program
         TrackTags tags = default;
         long len = new FileInfo(file).Length;
 
+        if (ext.Equals(".v", StringComparison.OrdinalIgnoreCase))
+        {
+            if (len < 4) return;
+            byte[] magic = ReadFileSlice(file, 0, 4);
+            if (!magic.AsSpan().SequenceEqual("OggS"u8)) return;
+        }
+
+        string? overrideContainer = null;
+
         if (kind == 0 || len < 20 * 1024 * 1024)
         {
             try
@@ -312,11 +321,28 @@ internal static class Program
                 }
                 else if (kind == 0)
                 {
-                    using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    tags = TrackTags.Read(fs, fileName);
-                    dur = tags.DurationSeconds > 0 ? tags.DurationSeconds : AudioProbe.GetDuration(fs, fileName, file);
-                    if (dur <= 0 && (ext.Equals(".wma", StringComparison.OrdinalIgnoreCase) || ext.Equals(".aac", StringComparison.OrdinalIgnoreCase)))
-                        dur = AudioTranscoder.TryProbeLooseFileDuration(file);
+                    bool isOggExt = ext.Equals(".ogg", StringComparison.OrdinalIgnoreCase);
+                    bool startsWithOggS = false;
+                    if (isOggExt && len >= 4)
+                    {
+                        byte[] magic = ReadFileSlice(file, 0, 4);
+                        startsWithOggS = magic.AsSpan().SequenceEqual("OggS"u8);
+                    }
+
+                    if (!isOggExt || startsWithOggS)
+                    {
+                        using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                        tags = TrackTags.Read(fs, fileName);
+                        dur = tags.DurationSeconds > 0 ? tags.DurationSeconds : AudioProbe.GetDuration(fs, fileName, file);
+                        if (dur <= 0 && (ext.Equals(".wma", StringComparison.OrdinalIgnoreCase) || ext.Equals(".aac", StringComparison.OrdinalIgnoreCase)))
+                            dur = AudioTranscoder.TryProbeLooseFileDuration(file);
+                    }
+
+                    if (isOggExt && dur <= 0 && MoonstoneEncryptedOgg.TryProbeDuration(file, out double moonstoneDur))
+                    {
+                        dur = moonstoneDur;
+                        overrideContainer = MoonstoneEncryptedOgg.Format;
+                    }
                 }
             }
             catch { }
@@ -325,9 +351,14 @@ internal static class Program
         kind = ApplyDurationRule(kind, dur, fileName, "", relDir, minMusicSeconds);
         if (!includeVoiceSe && kind != 0) return;
 
-        string container = ext.TrimStart('.').ToUpperInvariant();
-        if (ext.Equals(".rpgmvo", StringComparison.OrdinalIgnoreCase) || ext.EndsWith("_"))
-            container = "RPGMV";
+        string container = overrideContainer ?? ext.TrimStart('.').ToUpperInvariant();
+        if (overrideContainer == null)
+        {
+            if (ext.Equals(".v", StringComparison.OrdinalIgnoreCase))
+                container = "OGG";
+            else if (ext.Equals(".rpgmvo", StringComparison.OrdinalIgnoreCase) || ext.EndsWith("_"))
+                container = "RPGMV";
+        }
         AddTrack(tracks, seen, fileName, relDir, container, "", kind, dur, "", "", file, 0, len, len, tags);
     }
 
@@ -376,6 +407,29 @@ internal static class Program
             else
             {
                 raw = File.ReadAllBytes(track.FilePath);
+                bool isMoonstone = track.Container == MoonstoneEncryptedOgg.Format;
+                bool needsFallbackCheck = hintExt.Equals(".ogg", StringComparison.OrdinalIgnoreCase) &&
+                    (raw.Length < 4 || !raw.AsSpan(0, 4).SequenceEqual("OggS"u8));
+                if (isMoonstone || needsFallbackCheck)
+                {
+                    if (MoonstoneEncryptedOgg.TryRecover(raw, out var recovered, out double recoveredDuration))
+                    {
+                        if (recoveredDuration > 0 && recoveredDuration <= MoonstoneEncryptedOgg.ShortTrackWavThresholdSeconds)
+                        {
+                            raw = AudioTranscoder.DecodeVorbisToWav(recovered);
+                            hintExt = ".wav";
+                        }
+                        else
+                        {
+                            raw = recovered;
+                            hintExt = ".ogg";
+                        }
+                    }
+                    else if (isMoonstone)
+                    {
+                        throw new InvalidDataException("Failed to recover Moonstone encrypted OGG header.");
+                    }
+                }
             }
         }
         else if (!string.IsNullOrEmpty(track.ArchivePath) && File.Exists(track.ArchivePath))
@@ -450,8 +504,17 @@ internal static class Program
         }
     }
 
+    private static bool IsMoonstoneAudioFolder(string relDir, string kindDir)
+    {
+        if (string.IsNullOrEmpty(relDir)) return false;
+        string normalized = ("/" + relDir.Replace('\\', '/').Trim('/') + "/").ToLowerInvariant();
+        return normalized.Contains($"/res/s/{kindDir}/", StringComparison.Ordinal);
+    }
+
     private static bool IsLikelyVoiceOrSeFolder(string relDir, string fileName)
     {
+        if (IsMoonstoneAudioFolder(relDir, "e") || IsMoonstoneAudioFolder(relDir, "v"))
+            return true;
         string combined = ("/" + relDir + "/" + fileName + "/").Replace('\\', '/').ToLowerInvariant();
         return combined.Contains("/koe/") || combined.Contains("/voice/") || combined.Contains("/voices/") ||
                combined.Contains("/se/") || combined.Contains("/lse/") || combined.Contains("/sfx/") ||
@@ -482,6 +545,10 @@ internal static class Program
 
     private static int ClassifyTrack(string entryPath, string archiveName, string relDir)
     {
+        if (IsMoonstoneAudioFolder(relDir, "v"))
+            return 1;
+        if (IsMoonstoneAudioFolder(relDir, "e"))
+            return 2;
         string combined = ("/" + relDir + "/" + archiveName + "/" + entryPath + "/").Replace('\\', '/').ToLowerInvariant();
         if (HasMusicHint(entryPath, archiveName, relDir))
             return 0;
@@ -506,6 +573,8 @@ internal static class Program
 
     private static bool HasMusicHint(string entryPath, string archiveName, string relDir)
     {
+        if (IsMoonstoneAudioFolder(relDir, "m"))
+            return true;
         string combined = ("/" + relDir + "/" + archiveName + "/" + entryPath + "/").Replace('\\', '/').ToLowerInvariant();
         return combined.Contains("/bgm") || combined.Contains("bgm/") || combined.Contains("bgm.") ||
                combined.Contains("/music") || combined.Contains("music/") || combined.Contains("music.") ||

@@ -57,6 +57,383 @@ internal static class EnsembleOggArc
     }
 }
 
+internal static class MoonstoneEncryptedOgg
+{
+    public const string Format = "MOONSTONE_OGG";
+    public const double ShortTrackWavThresholdSeconds = 20.0;
+
+    private const int EncryptedHeaderSize = 0x200;
+    private const long FastPathPage2Offset = 0xEFA;
+    private const long MaxPage2ScanOffset = 0x4000;
+    private const int SetupPacketLength = 3683;
+
+    // Exact first 512 bytes of the 3683-byte Xiph libvorbis setup header packet (44.1kHz, stereo, 192kbps).
+    private static readonly byte[] SetupPrefix = Convert.FromBase64String(
+        "BXZvcmJpcytCQ1YBAAgAAAAxTCDFgNCQVQAAEAAAYCQpDpNmSSmllKEoeZiUSEkppZTFMImYlInFGGOMMcYYY4wxxhhjjCA0ZBUAAAQAgCgJjqPmSWrOOWcYJ45yoDlpTjinIAeKUeA5CcL1JmNuprSma27OKSUIDVkFAAACAEBIIYUUUkghhRRiiCGGGGKIIYcccsghp5xyCiqooIIKMsggg0wy6aSTTjrpqKOOOuootNBCCy200kpMMdVWY669Bl18c84555xzzjnnnHPOCUJDVgEAIAAABEIGGWQQQgghhRRSiCmmmHIKMsiA0JBVAAAgAIAAAAAAR5EUSbEUy7EczdEkT/IsURM10TNFU1RNVVVVVXVdV3Zl13Z113Z9WZiFW7h9WbiFW9iFXfeFYRiGYRiGYRiGYfh93/d93/d9IDRkFQAgAQCgIzmW4ymiIhqi4jmiA4SGrAIAZAAABAAgCZIiKZKjSaZmaq5pm7Zoq7Zty7Isy7IMhIasAgAAAQAEAAAAAACgaZqmaZqmaZqmaZqmaZqmaZqmaZpmWZZlWZZlWZZlWZZlWZZlWZZlWZZlWZZlWZZlWZZlWZZlWZZlWUBoyCoAQAIAQMdxHMdxJEVSJMdyLAcIDVkFAMgAAAgAQFIsxXI0R3M0x3M8x3M8R3REyZRMzfRMDwgNWQU=");
+
+    private static readonly uint[] OggCrcTable = BuildOggCrcTable();
+
+    private static uint[] BuildOggCrcTable()
+    {
+        var table = new uint[256];
+        for (uint i = 0; i < 256; i++)
+        {
+            uint r = i << 24;
+            for (int j = 0; j < 8; j++)
+            {
+                r = (r & 0x80000000u) != 0 ? (r << 1) ^ 0x04C11DB7u : (r << 1);
+            }
+            table[i] = r;
+        }
+        return table;
+    }
+
+    private static uint ComputeOggCrc(ReadOnlySpan<byte> page, bool zeroChecksumField = false)
+    {
+        uint crc = 0;
+        for (int i = 0; i < page.Length; i++)
+        {
+            byte b = (zeroChecksumField && i >= 22 && i < 26) ? (byte)0 : page[i];
+            crc = (crc << 8) ^ OggCrcTable[((crc >> 24) ^ b) & 0xFF];
+        }
+        return crc;
+    }
+
+    public static bool ValidateOggPageCrc(ReadOnlySpan<byte> page)
+    {
+        if (page.Length < 27 || !page[..4].SequenceEqual("OggS"u8)) return false;
+        int segCount = page[26];
+        if (page.Length < 27 + segCount) return false;
+        int bodyLen = 0;
+        for (int i = 0; i < segCount; i++)
+            bodyLen += page[27 + i];
+        int totalLen = 27 + segCount + bodyLen;
+        if (page.Length < totalLen) return false;
+
+        uint expected = BinaryPrimitives.ReadUInt32LittleEndian(page.Slice(22, 4));
+        uint actual = ComputeOggCrc(page[..totalLen], zeroChecksumField: true);
+        return expected == actual;
+    }
+
+    private static bool TryMatchPage2(Stream stream, long candidateOffset, out uint streamSerial)
+    {
+        streamSerial = 0;
+        if (candidateOffset < EncryptedHeaderSize || candidateOffset + 27 > stream.Length)
+            return false;
+
+        Span<byte> hdr = stackalloc byte[27];
+        stream.Position = candidateOffset;
+        stream.ReadExactly(hdr);
+
+        if (!hdr[..4].SequenceEqual("OggS"u8)) return false;
+        if (hdr[4] != 0) return false;
+        if ((hdr[5] & 0x02) != 0) return false;
+        if (BinaryPrimitives.ReadUInt32LittleEndian(hdr.Slice(18, 4)) != 2) return false;
+
+        int segCount = hdr[26];
+        if (candidateOffset + 27 + segCount > stream.Length) return false;
+
+        Span<byte> segTable = stackalloc byte[segCount];
+        stream.ReadExactly(segTable);
+        int bodyLen = 0;
+        for (int i = 0; i < segCount; i++)
+            bodyLen += segTable[i];
+
+        int totalLen = 27 + segCount + bodyLen;
+        if (candidateOffset + totalLen > stream.Length) return false;
+
+        byte[] pageBuf = new byte[totalLen];
+        hdr.CopyTo(pageBuf);
+        segTable.CopyTo(pageBuf.AsSpan(27));
+        stream.ReadExactly(pageBuf.AsSpan(27 + segCount, bodyLen));
+
+        if (!ValidateOggPageCrc(pageBuf)) return false;
+
+        streamSerial = BinaryPrimitives.ReadUInt32LittleEndian(hdr.Slice(14, 4));
+        return true;
+    }
+
+    private static void WriteOggPageHeader(Span<byte> dst, byte flags, uint serial, uint seq, ReadOnlySpan<byte> lacing)
+    {
+        "OggS"u8.CopyTo(dst);
+        dst[4] = 0;
+        dst[5] = flags;
+        BinaryPrimitives.WriteUInt64LittleEndian(dst.Slice(6, 8), 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(dst.Slice(14, 4), serial);
+        BinaryPrimitives.WriteUInt32LittleEndian(dst.Slice(18, 4), seq);
+        BinaryPrimitives.WriteUInt32LittleEndian(dst.Slice(22, 4), 0);
+        dst[26] = (byte)lacing.Length;
+        lacing.CopyTo(dst[27..]);
+    }
+
+    public static bool TryBuildHeader(Stream stream, out byte[] headerBytes, out long page2Offset)
+    {
+        headerBytes = Array.Empty<byte>();
+        page2Offset = 0;
+
+        if (!stream.CanSeek || stream.Length <= EncryptedHeaderSize + 27)
+            return false;
+
+        Span<byte> magic = stackalloc byte[4];
+        stream.Position = 0;
+        stream.ReadExactly(magic);
+        if (magic.SequenceEqual("OggS"u8))
+            return false;
+
+        uint streamSerial = 0;
+        bool found = false;
+
+        if (TryMatchPage2(stream, FastPathPage2Offset, out streamSerial))
+        {
+            page2Offset = FastPathPage2Offset;
+            found = true;
+        }
+        else
+        {
+            long scanEnd = Math.Min(stream.Length - 27, MaxPage2ScanOffset);
+            if (scanEnd >= EncryptedHeaderSize)
+            {
+                int scanBytes = (int)Math.Min(stream.Length - EncryptedHeaderSize, scanEnd - EncryptedHeaderSize + 4);
+                byte[] buf = new byte[scanBytes];
+                stream.Position = EncryptedHeaderSize;
+                stream.ReadExactly(buf);
+
+                int idx = 0;
+                while (idx + 3 < buf.Length)
+                {
+                    int hit = Array.IndexOf(buf, (byte)'O', idx);
+                    if (hit < 0 || hit + 3 >= buf.Length) break;
+                    if (buf[hit + 1] == 'g' && buf[hit + 2] == 'g' && buf[hit + 3] == 'S')
+                    {
+                        long cand = EncryptedHeaderSize + hit;
+                        if (cand <= scanEnd && cand != FastPathPage2Offset && TryMatchPage2(stream, cand, out streamSerial))
+                        {
+                            page2Offset = cand;
+                            found = true;
+                            break;
+                        }
+                    }
+                    idx = hit + 1;
+                }
+            }
+        }
+
+        if (!found) return false;
+
+        long setupStart = page2Offset - SetupPacketLength;
+        if (setupStart <= 0 || setupStart >= EncryptedHeaderSize)
+            return false;
+
+        int missingLen = (int)(EncryptedHeaderSize - setupStart);
+        int tailLen = (int)(page2Offset - EncryptedHeaderSize);
+        if (missingLen + tailLen != SetupPacketLength)
+            return false;
+
+        byte[] tailBytes = new byte[tailLen];
+        stream.Position = EncryptedHeaderSize;
+        stream.ReadExactly(tailBytes);
+
+        // Page 0 (58B: 27 + 1 + 30) + Page 1 (3776B: 27 + 16 + 50 + 3683) = 3834B
+        headerBytes = new byte[58 + 3776];
+
+        Span<byte> page0 = headerBytes.AsSpan(0, 58);
+        WriteOggPageHeader(page0, 0x02, streamSerial, 0, new byte[] { 30 });
+        Span<byte> pkt1 = page0.Slice(28, 30);
+        pkt1[0] = 0x01;
+        "vorbis"u8.CopyTo(pkt1.Slice(1, 6));
+        BinaryPrimitives.WriteUInt32LittleEndian(pkt1.Slice(7, 4), 0);
+        pkt1[11] = 2;
+        BinaryPrimitives.WriteUInt32LittleEndian(pkt1.Slice(12, 4), 44100);
+        BinaryPrimitives.WriteInt32LittleEndian(pkt1.Slice(16, 4), 0);
+        BinaryPrimitives.WriteInt32LittleEndian(pkt1.Slice(20, 4), 192000);
+        BinaryPrimitives.WriteInt32LittleEndian(pkt1.Slice(24, 4), 0);
+        pkt1[28] = 0xB8;
+        pkt1[29] = 0x01;
+        BinaryPrimitives.WriteUInt32LittleEndian(page0.Slice(22, 4), ComputeOggCrc(page0));
+
+        Span<byte> page1 = headerBytes.AsSpan(58, 3776);
+        Span<byte> lacing1 = stackalloc byte[16];
+        lacing1[0] = 50;
+        lacing1.Slice(1, 14).Fill(255);
+        lacing1[15] = 113;
+        WriteOggPageHeader(page1, 0x00, streamSerial, 1, lacing1);
+
+        Span<byte> pkt2 = page1.Slice(43, 50);
+        pkt2[0] = 0x03;
+        "vorbis"u8.CopyTo(pkt2.Slice(1, 6));
+        BinaryPrimitives.WriteUInt32LittleEndian(pkt2.Slice(7, 4), 34);
+        "MusicBox Vorbis header recovery   "u8.CopyTo(pkt2.Slice(11, 34));
+        BinaryPrimitives.WriteUInt32LittleEndian(pkt2.Slice(45, 4), 0);
+        pkt2[49] = 0x01;
+
+        Span<byte> pkt3 = page1.Slice(93, SetupPacketLength);
+        SetupPrefix.AsSpan(0, missingLen).CopyTo(pkt3);
+        tailBytes.AsSpan().CopyTo(pkt3[missingLen..]);
+
+        BinaryPrimitives.WriteUInt32LittleEndian(page1.Slice(22, 4), ComputeOggCrc(page1));
+        return true;
+    }
+
+    private static bool ValidateWithVorbis(Stream oggStream, out double durationSeconds)
+    {
+        durationSeconds = 0;
+        try
+        {
+            oggStream.Position = 0;
+            using var reader = new NVorbis.VorbisReader(oggStream, false);
+            if (reader.SampleRate != 44100 || reader.Channels != 2)
+                return false;
+            double total = reader.TotalTime.TotalSeconds;
+            if (!double.IsFinite(total) || total <= 0)
+                return false;
+
+            float[] sampleBuf = new float[2048];
+            int read = reader.ReadSamples(sampleBuf, 0, sampleBuf.Length);
+            if (read <= 0)
+                return false;
+            for (int i = 0; i < read; i++)
+            {
+                if (!float.IsFinite(sampleBuf[i]))
+                    return false;
+            }
+
+            durationSeconds = total;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool TryProbeDuration(string filePath, out double durationSeconds)
+    {
+        durationSeconds = 0;
+        try
+        {
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (!TryBuildHeader(fs, out var headerBytes, out long page2Offset))
+                return false;
+            using var prefixed = new PrefixedFileSliceStream(headerBytes, fs, page2Offset);
+            return ValidateWithVorbis(prefixed, out durationSeconds);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRecover(byte[] raw, out byte[] recovered, out double durationSeconds)
+    {
+        recovered = Array.Empty<byte>();
+        durationSeconds = 0;
+        try
+        {
+            using var ms = new MemoryStream(raw, false);
+            if (!TryBuildHeader(ms, out var headerBytes, out long page2Offset))
+                return false;
+
+            int tailLen = raw.Length - (int)page2Offset;
+            if (tailLen <= 0)
+                return false;
+
+            byte[] combined = new byte[headerBytes.Length + tailLen];
+            Buffer.BlockCopy(headerBytes, 0, combined, 0, headerBytes.Length);
+            Buffer.BlockCopy(raw, (int)page2Offset, combined, headerBytes.Length, tailLen);
+
+            using var recoveredMs = new MemoryStream(combined, false);
+            if (!ValidateWithVorbis(recoveredMs, out durationSeconds))
+                return false;
+
+            recovered = combined;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private sealed class PrefixedFileSliceStream : Stream
+    {
+        private readonly byte[] _header;
+        private readonly Stream _underlying;
+        private readonly long _baseOffset;
+        private long _position;
+
+        public PrefixedFileSliceStream(byte[] header, Stream underlying, long baseOffset)
+        {
+            _header = header;
+            _underlying = underlying;
+            _baseOffset = baseOffset;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => _header.Length + Math.Max(0, _underlying.Length - _baseOffset);
+
+        public override long Position
+        {
+            get => _position;
+            set
+            {
+                if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
+                _position = value;
+            }
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            ValidateBufferArguments(buffer, offset, count);
+            return Read(buffer.AsSpan(offset, count));
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            int totalRead = 0;
+            if (_position < _header.Length && buffer.Length > 0)
+            {
+                int avail = (int)Math.Min(buffer.Length, _header.Length - _position);
+                _header.AsSpan((int)_position, avail).CopyTo(buffer);
+                _position += avail;
+                totalRead += avail;
+                buffer = buffer[avail..];
+            }
+
+            if (buffer.Length > 0 && _position >= _header.Length)
+            {
+                long underlyingPos = _baseOffset + (_position - _header.Length);
+                if (_underlying.Position != underlyingPos)
+                    _underlying.Position = underlyingPos;
+                int n = _underlying.Read(buffer);
+                _position += n;
+                totalRead += n;
+            }
+
+            return totalRead;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            long target = origin switch
+            {
+                SeekOrigin.Begin => offset,
+                SeekOrigin.Current => _position + offset,
+                SeekOrigin.End => Length + offset,
+                _ => throw new ArgumentOutOfRangeException(nameof(origin))
+            };
+            if (target < 0) throw new IOException("Cannot seek before start of stream.");
+            _position = target;
+            return _position;
+        }
+
+        public override void Flush() { }
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+}
+
 public sealed record ExtraEntry(
     string EntryPath,
     long Offset,
@@ -563,6 +940,27 @@ public static class UnityAudioCarver
 /// </summary>
 public static class AudioTranscoder
 {
+    public static byte[] DecodeVorbisToWav(byte[] oggData)
+    {
+        using var ms = new MemoryStream(oggData, false);
+        using var reader = new NVorbis.VorbisReader(ms, false);
+        using var pcmMs = new MemoryStream();
+        float[] floatBuf = new float[16384];
+        byte[] byteBuf = new byte[floatBuf.Length * 2];
+        int read;
+        while ((read = reader.ReadSamples(floatBuf, 0, floatBuf.Length)) > 0)
+        {
+            for (int i = 0; i < read; i++)
+            {
+                float clamped = float.IsFinite(floatBuf[i]) ? Math.Clamp(floatBuf[i], -1f, 1f) : 0f;
+                short sample = (short)Math.Clamp(Math.Round(clamped * 32767f), -32768, 32767);
+                BinaryPrimitives.WriteInt16LittleEndian(byteBuf.AsSpan(i * 2, 2), sample);
+            }
+            pcmMs.Write(byteBuf, 0, read * 2);
+        }
+        return NwaDecoder.WrapWav(pcmMs.ToArray(), reader.SampleRate, reader.Channels, 16);
+    }
+
     public static (byte[] data, string ext, string mime) NormalizeForWebAudio(byte[] raw, string hintExt)
     {
         string ext = hintExt.ToLowerInvariant();

@@ -24,6 +24,7 @@ $files += Get-ChildItem -File -LiteralPath (Join-Path $root $runtime) |
     ForEach-Object { "$runtime/$($_.Name)" }
 
 New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $stream = [System.IO.File]::Create($target)
 try {

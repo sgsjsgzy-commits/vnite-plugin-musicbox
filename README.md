@@ -85,10 +85,15 @@
 | **`.pac`** | Softpal / Amuse Craft | 归档索引音频直读 |
 | **`.bin` / `.nsa` / `.noa`** | FVP v2 / Escu:de / NScripter / Entis GLS / NEKOPACK4A / QLIE | 常见日系 Galgame 封包支持 |
 | **`.owp`** | 掩码 Ogg | 流式 XOR 解掩码 |
+| **MOONSTONE 加密 `.ogg` / `.v`** | **MOONSTONE / 《极乐妹土！3》（`imopara3`，新增）** | 恢复头部 512 字节被加密破坏的 `libvorbis` Ogg Vorbis 头部；支持 `res\s\m\|e\|v` 目录分类与 `.v` 语音 Ogg |
 
 **Ensemble 旧版识别规则**：文件头为 `01 00 00 00 4F 47 47 00`（后四字节为 `OGG\0`）。从 `0x10` 开始，每条索引占 21 字节，依次为 13 字节 ASCII 文件名、小端 u32 长度、小端 u32 绝对偏移。读取器以首曲偏移作为连续索引的末尾，逐条核对文件边界和 `OggS` 标记。旧版识别失败时回到通用 ARC 读取器。升级后请重新扫描游戏。
 
 开发者可在 Release 构建后运行 `node tools/test-ensemble.cjs`（需要 FFmpeg），用合成音频检查带扩展名和无扩展名的索引、逐曲提取及损坏输入。
+
+**MOONSTONE 加密 `.ogg` 与目录分类规则**：`res\s\m\` 下的 `.ogg` 识别为 BGM（含 ~10 秒短曲，不会被时长规则误判为音效），`res\s\v\` 下带 `OggS` 头的 `.v` 识别为语音，`res\s\e\` 识别为音效。对前 `0x200` 字节被加密的 `libvorbis`（44.1kHz 双声道 192kbps）BGM，Worker 通过定位并校验 Ogg Page 2 CRC-32（优先检查 `0xEFA`，否则扫描 `[0x200, 0x4000]`）重建 Page 0 / Page 1 头部；其中时长 ≤ 20 秒的短曲在提取时自动解码为 16-bit PCM WAV 以确保播放兼容性。
+
+开发者可在 Release 构建后运行 `node tools/test-moonstone.cjs`（需要 FFmpeg）验证头部恢复、目录分类、短曲 WAV 解码与 `.v` 语音提取。
 
 ### 音频格式与自动转码
 - **原生直播**：`.ogg`、`.opus`、`.flac`、`.mp3`、`.m4a`、标准 PCM `.wav`

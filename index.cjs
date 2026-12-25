@@ -326,6 +326,9 @@ async function activate(api) {
       rootDir,
       Boolean(prefs?.includeVoiceAndSe)
     );
+    for (const track of result?.Tracks || []) {
+      if (track?.Id) extractedMap.delete(track.Id);
+    }
     return {
       ...result,
       Tracks: withKnownTitles([doc?.metadata?.name, doc?.metadata?.originalName], result?.Tracks)
@@ -364,6 +367,7 @@ async function activate(api) {
         }
       });
       await Promise.all(workers);
+      extractedMap.clear();
       return { ...(await buildLibrarySnapshot()), isScanningAll: false };
     } finally {
       isScanningAll = false;
